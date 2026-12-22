@@ -68,6 +68,12 @@ svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
 .sign { position: relative; display: grid; place-items: center; min-height: 50px; padding: 6px 10px; border: 1px solid var(--gold-3); background: var(--black); font: 700 clamp(16px, 1.75vw, 22px)/1.05 var(--cond); text-align: center; overflow-wrap: anywhere; }
 /* Rombo dorato al centro del bordo basso, come nelle cornici del client */
 .sign::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 9px; height: 9px; background: var(--gold-2); transform: translateX(-50%) rotate(45deg); z-index: 2; }
+/* I nomi passano da un'insegna all'altra: stanno sopra a tutto il resto */
+.sign span { position: relative; z-index: 4; }
+body:not(.drawn) .sign { color: var(--grey); }
+.mix .sign { border-color: var(--blue); color: var(--ice); }
+.mix .sign::after { background: var(--blue); }
+.locked .sign { border-color: var(--gold-2); animation: stamp .35s cubic-bezier(.2, 1.6, .4, 1); }
 .live .sign { border-color: var(--cyan); color: var(--ice); }
 .live .sign::after { background: var(--cyan); }
 
@@ -109,14 +115,10 @@ svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
 .open .door.l { transform: translateX(-101%); }
 .open .door.r { transform: translateX(101%); }
 
-.medal { position: absolute; z-index: 3; left: 50%; top: 46%; display: grid; justify-items: center; align-content: center; gap: 3px; width: min(124px, 74cqw); aspect-ratio: 1; margin: calc(min(124px, 74cqw) / -2); border: 3px solid var(--gold-2); border-radius: 50%; background: radial-gradient(circle, #0d3b52, var(--black) 72%); color: var(--gold-1); transform: scale(0); transition: transform .4s cubic-bezier(.3, 1.5, .5, 1), top .5s, left .5s; }
+.medal { position: absolute; z-index: 3; left: 50%; top: 46%; display: grid; justify-items: center; align-content: center; gap: 3px; width: min(124px, 74cqw); aspect-ratio: 1; margin: calc(min(124px, 74cqw) / -2); border: 3px solid var(--gold-2); border-radius: 50%; background: radial-gradient(circle, #0d3b52, var(--black) 72%); color: var(--gold-1); transition: transform .5s cubic-bezier(.3, 0, .2, 1), top .5s, left .5s; }
 .medal svg { width: 42%; height: auto; aspect-ratio: 1; color: var(--gold-2); }
 .medal b { font: 700 min(21px, 14cqw)/1 var(--cond); }
-.cast .medal { transform: none; }
-.cast:not(.locked) .medal { border-color: var(--cyan); }
-.cast:not(.locked) .medal svg { color: var(--cyan); }
-.locked .medal { animation: stamp .35s cubic-bezier(.2, 1.6, .4, 1); }
-@keyframes stamp { from { transform: scale(1.5); } }
+@keyframes stamp { from { transform: scale(1.12); background: var(--blue); } }
 .open .medal { left: 0; top: 0; margin: 0; transform-origin: 0 0; transform: translate(8px, 8px) scale(.64); }
 .open .medal b { font-size: 21px; }
 

@@ -9,12 +9,13 @@
   const ROLE_NAME = { top: "Top", jungle: "Jungle", mid: "Mid", adc: "ADC", support: "Support" };
   const TEAM = ["durone the real", "salvone bwc", "gianluc1 brontol1", "egopeng", "mattone mollone"];
 
-  // Tempi in millisecondi. `fake` e' la probabilita' della finta: il rullo si
-  // ferma sul campione sbagliato e poi scatta di uno.
+  // Tempi in millisecondi. `mix` e `between` contano i giri di nomi, prima del
+  // primo posto assegnato e tra uno e l'altro. `fake` e' la probabilita' della
+  // finta: il rullo si ferma sul campione sbagliato e poi scatta di uno.
   const PACE = {
-    rapido: { rolesFirst: 500, rolesGap: 180, reel: 1100, last: 1500, cells: 18, pause: 80, fake: 0 },
-    normale: { rolesFirst: 1300, rolesGap: 520, reel: 2300, last: 3800, cells: 32, pause: 350, fake: 0.2 },
-    infarto: { rolesFirst: 2200, rolesGap: 1100, reel: 4800, last: 8000, cells: 56, pause: 700, fake: 0.45 },
+    rapido: { hop: 130, mix: 4, between: 0, reel: 1100, last: 1500, cells: 18, pause: 80, fake: 0 },
+    normale: { hop: 200, mix: 6, between: 2, reel: 2300, last: 3800, cells: 32, pause: 350, fake: 0.2 },
+    infarto: { hop: 230, mix: 11, between: 4, reel: 4800, last: 8000, cells: 56, pause: 700, fake: 0.45 },
   };
 
   const DARES = [
@@ -153,12 +154,13 @@
 
   /* ---------- portali ---------- */
 
-  const booths = state.players.map((p, i) => {
-    const b = { i };
+  // Le colonne sono i ruoli e non si muovono mai: a spostarsi sono i nomi.
+  const booths = D.ROLES.map((role, i) => {
+    const b = { i, role };
     b.name = el("h3", { className: "sign" }, el("span"));
     b.strip = el("div", { className: "strip" });
     b.art = el("img", { className: "art", alt: "" });
-    b.medal = el("div", { className: "medal" }, icon("r-top"), el("b"));
+    b.medal = el("div", { className: "medal" }, icon("r-" + role), el("b", { textContent: ROLE_NAME[role] }));
     b.champ = el("strong");
     b.title = el("span");
     b.lock = el("button", { type: "button", className: "lock", onclick: () => toggleLock(i) }, icon("i-unlock"));
@@ -173,12 +175,8 @@
     $("booths").append(b.root);
     return b;
   });
-  const boothOf = (pid) => booths[state.players.findIndex((p) => p.id === pid)];
-
-  function setMedal(b, role) {
-    b.medal.querySelector("use").setAttribute("href", "#r-" + role);
-    b.medal.querySelector("b").textContent = ROLE_NAME[role];
-  }
+  const boothOf = (slot) => booths[D.ROLES.indexOf(slot.role)];
+  const slotAt = (i) => current()?.slots.find((s) => s.role === D.ROLES[i]);
 
   function setChampion(b, slot) {
     const c = champs.get(slot.champ);
@@ -194,27 +192,38 @@
     b.build.setAttribute("aria-label", `Build di ${name} ${ROLE_NAME[slot.role]} su OP.GG`);
   }
 
-  const PHASES = ["cast", "locked", "live", "open", "shown", "wait"];
+  const PHASES = ["mix", "locked", "live", "open", "shown", "wait", "kept"];
   const clearBooth = (b, keep = []) => b.root.classList.remove(...PHASES.filter((c) => !keep.includes(c)));
 
+  // Chi sta in quale colonna: un id per ruolo, null se il posto e' vuoto.
+  let seats = [];
+  let mixing = false;
+  function idleSeats() {
+    const team = state.players.filter((p) => p.on);
+    const out = D.ROLES.map((r) => team.find((p) => p.fixed === r)?.id || null);
+    for (const p of team) if (!p.fixed) out[out.indexOf(null)] = p.id;
+    return out;
+  }
+  const nameAt = (i) => state.players.find((p) => p.id === seats[i])?.name || "";
+
   function renderSigns() {
-    state.players.forEach((p, i) => {
-      booths[i].name.firstChild.textContent = p.name || `Giocatore ${i + 1}`;
-      booths[i].root.classList.toggle("off", !p.on);
-    });
+    for (const b of booths) {
+      b.name.firstChild.textContent = seats[b.i] ? nameAt(b.i) || "Senza nome" : mixing ? "" : "Nessuno";
+      b.root.classList.toggle("off", !seats[b.i] && !mixing);
+    }
   }
 
   // Disegna lo stato finale, senza animazione.
   function renderStage() {
     const g = current();
+    seats = g ? D.ROLES.map((r) => g.slots.find((s) => s.role === r)?.pid || null) : idleSeats();
     renderSigns();
     for (const b of booths) {
-      const slot = g?.slots.find((s) => s.pid === state.players[b.i].id);
+      const slot = slotAt(b.i);
       clearBooth(b);
       if (!slot) continue;
-      setMedal(b, slot.role);
       setChampion(b, slot);
-      b.root.classList.add("cast", "locked", "open", "shown");
+      b.root.classList.add("locked", "open", "shown");
     }
     renderTools();
   }
@@ -223,18 +232,18 @@
     const g = current();
     const present = state.players.filter((p) => p.on).length;
     for (const b of booths) {
-      const slot = g?.slots.find((s) => s.pid === state.players[b.i].id);
+      const slot = slotAt(b.i);
       const left = slot ? Math.max(0, state.opts.rerolls - slot.rerolls) : 0;
       b.root.classList.toggle("ready", !!slot && !busy);
       b.root.classList.toggle("kept", !!slot?.keep);
       b.lock.setAttribute("aria-pressed", !!slot?.keep);
-      b.lock.setAttribute("aria-label", `Blocca il campione di ${state.players[b.i].name}`);
-      b.lock.title = slot?.keep ? "Bloccato: resta fermo quando rifai gli altri" : "Blocca questo campione";
+      b.lock.setAttribute("aria-label", `Blocca ${nameAt(b.i)} e il suo campione`);
+      b.lock.title = slot?.keep ? "Bloccato: resta fermo quando cambi gli altri" : "Blocca giocatore e campione";
       b.lock.querySelector("use").setAttribute("href", slot?.keep ? "#i-lock" : "#i-unlock");
       b.dice.disabled = busy || left === 0 || !!slot?.keep;
       const count = state.opts.rerolls >= 99 ? "" : ` (${left})`;
       b.dice.lastChild.textContent = "Rilancia" + count;
-      b.dice.setAttribute("aria-label", `Rilancia il campione di ${state.players[b.i].name}${count}`);
+      b.dice.setAttribute("aria-label", `Rilancia il campione di ${nameAt(b.i)}${count}`);
     }
     $("go").firstChild.textContent = busy ? "Salta" : g ? "Nuova partita" : "Estrai la squadra";
     $("go").disabled = !busy && present === 0;
@@ -244,14 +253,14 @@
     $("redo").disabled = !!g && g.slots.every((s) => s.keep);
     document.body.classList.toggle("busy", busy);
     document.body.classList.toggle("drawn", busy || !!g);
-    if (!busy && !g) say(present ? "Prima escono i ruoli, poi un campione alla volta." : "Accendi almeno un giocatore nella squadra.");
+    if (!busy && !g) say(present ? "Prima i nomi, poi un campione alla volta." : "Accendi almeno un giocatore nella squadra.");
   }
 
   // Chi puo' cambiare posto: ne' bloccato ne' con il ruolo fisso.
   const movable = (g) => g.slots.filter((s) => !s.keep && !state.players.find((p) => p.id === s.pid)?.fixed);
 
   function toggleLock(i) {
-    const slot = current()?.slots.find((s) => s.pid === state.players[i].id);
+    const slot = slotAt(i);
     if (busy || !slot) return;
     slot.keep = !slot.keep;
     save();
@@ -265,41 +274,85 @@
 
   /* ---------- sequenza ---------- */
 
-  async function revealRoles(slots, pace, roles) {
-    say("Si decidono i ruoli…");
-    const locked = new Set();
-    const lock = (s) => {
-      locked.add(s);
-      const b = boothOf(s.pid);
-      setMedal(b, s.role);
-      b.root.classList.add("locked");
-      FX.thunk();
-    };
-    for (const s of slots) boothOf(s.pid).root.classList.add("cast");
-    if (calm.matches) { slots.forEach(lock); return wait(500); }
-
-    // Le medaglie libere girano solo tra i ruoli ancora da assegnare.
-    let spinning = true;
-    (async () => {
-      while (spinning && !skipping) {
-        const taken = [...locked].map((s) => s.role);
-        const bag = D.shuffle(roles.filter((r) => !taken.includes(r)));
-        slots.filter((s) => !locked.has(s)).forEach((s, i) => setMedal(boothOf(s.pid), bag[i]));
-        FX.tick(0);
-        await wait(80);
-      }
-    })();
-
-    const isFixed = (s) => !!state.players.find((p) => p.id === s.pid).fixed;
-    slots.filter(isFixed).forEach(lock);
-    await wait(pace.rolesFirst);
-    const rest = D.shuffle(slots.filter((s) => !isFixed(s)));
-    for (const [i, s] of rest.entries()) {
-      if (i) await wait(pace.rolesGap);
-      lock(s);
-      say(`${nameOf(s)}: ${ROLE_NAME[s.role]}`);
+  // Un giro: ogni nome scivola fisicamente dalla vecchia colonna alla nuova.
+  async function hop(next, ms) {
+    const before = seats;
+    const spots = booths.map((b) => b.name.getBoundingClientRect());
+    seats = next;
+    renderSigns();
+    if (!skipping) {
+      FX.tick(0);
+      next.forEach((pid, i) => {
+        const old = before.indexOf(pid);
+        if (!pid || old < 0 || old === i) return;
+        const x = spots[old].left - spots[i].left;
+        const y = spots[old].top - spots[i].top;
+        // Chi va in un verso passa sopra, chi va nell'altro passa sotto.
+        const bend = x + y > 0 ? -15 : 15;
+        booths[i].name.firstChild.animate([
+          { transform: `translate(${x}px,${y}px)` },
+          { transform: `translate(${x / 2 + (y ? bend : 0)}px,${y / 2 + (x ? bend : 0)}px)` },
+          { transform: "none" },
+        ], { duration: ms * 0.92, easing: "ease-in-out" });
+      });
     }
-    spinning = false;
+    await wait(ms);
+  }
+
+  /*
+   * Mescola i nomi e li ferma uno alla volta.
+   *   target: chi deve finire in ogni colonna; free: le colonne in gioco
+   */
+  async function mixNames(target, free, pace) {
+    say("Si mescolano i nomi…");
+    const open = new Set(free);
+    // Chi si e' aggiunto alla squadra prende un posto vuoto, chi e' uscito lo lascia.
+    seats = seats.map((pid, i) => (!open.has(i) || target.includes(pid) ? pid : null));
+    for (const pid of target) if (pid && !seats.includes(pid)) seats[seats.findIndex((x, i) => x === null && open.has(i))] = pid;
+    mixing = true;
+    renderSigns();
+    for (const i of open) { booths[i].root.classList.remove("locked"); booths[i].root.classList.add("mix"); }
+
+    const lock = (i) => {
+      open.delete(i);
+      booths[i].root.classList.remove("mix");
+      booths[i].root.classList.add("locked");
+      FX.thunk();
+      if (seats[i]) say(`${ROLE_NAME[D.ROLES[i]]}: ${nameAt(i)}`);
+    };
+    // Nuova disposizione: `sure` va al posto giusto, gli altri dove capita.
+    const deal = (sure = []) => {
+      const next = seats.slice();
+      const bag = [...open].map((i) => seats[i]);
+      for (const i of sure) { next[i] = target[i]; bag.splice(bag.indexOf(target[i]), 1); }
+      const rest = [...open].filter((i) => !sure.includes(i));
+      let names = D.shuffle(bag);
+      for (let n = 0; n < 8 && rest.some((i, k) => names[k] && names[k] === seats[i]); n++) names = D.shuffle(bag);
+      rest.forEach((i, k) => { next[i] = names[k]; });
+      return next;
+    };
+
+    if (calm.matches) {
+      seats = target;
+      renderSigns();
+      [...open].forEach(lock);
+    }
+    const fixed = [...open].filter((i) => state.players.some((p) => p.id === target[i] && p.fixed));
+    if (fixed.length) {
+      await hop(deal(fixed), pace.hop * 1.6);
+      fixed.forEach(lock);
+    }
+    for (let n = 0; n < pace.mix && open.size > 1; n++) await hop(deal(), pace.hop);
+    for (const i of D.shuffle([...open])) {
+      if (open.size > 1) {
+        for (let n = 0; n < pace.between; n++) await hop(deal(), pace.hop * 1.15);
+        await hop(deal([i]), pace.hop * 1.6);
+      }
+      lock(i);
+      await wait(pace.pause * 0.7);
+    }
+    mixing = false;
+    renderSigns();
     await wait(pace.pause + 350);
   }
 
@@ -312,7 +365,7 @@
     $("spot").classList.add("on");
   }
 
-  // Le immagini del rullo, decise prima cosi' si caricano durante i ruoli.
+  // Le immagini del rullo, decise prima cosi' si caricano mentre girano i nomi.
   function planReel(slot, pace) {
     const options = D.pool(all(), slot.role, poolOpts()).map((c) => c.id);
     const target = pace.cells - 3;
@@ -386,7 +439,7 @@
   }
 
   async function revealChampion(slot, images, step, isLast, pace) {
-    const b = boothOf(slot.pid);
+    const b = boothOf(slot);
     b.root.classList.remove("wait");
     b.root.classList.add("live");
     aim(b);
@@ -399,50 +452,47 @@
     if (!skipping) {
       FX.reveal(step);
       sparks(b, 22);
-      say(`${nameOf(slot)}: ${champs.get(slot.champ).name} ${ROLE_NAME[slot.role]}`);
+      say(`${ROLE_NAME[slot.role]}: ${champs.get(slot.champ).name} per ${nameOf(slot)}`);
     }
     await wait(pace.pause + 450);
   }
 
   /*
    * Porta in scena una partita gia' decisa.
-   *   slots: chi va svelato; keep: chi resta scoperto com'e'
-   *   roles: i ruoli tra cui girano le medaglie, null se i ruoli non cambiano
+   *   reveal: i posti di cui svelare il campione
+   *   target, free: dove finiscono i nomi e quali colonne si mescolano
    */
-  async function perform(slots, keep, roles) {
+  async function perform({ reveal = [], target = null, free = [] }) {
     const pace = PACE[state.opts.suspense] || PACE.normale;
     busy = true;
     skipping = false;
     $("verdict").hidden = true;
-    renderSigns();
     renderTools();
-    const reels = new Map(slots.map((s) => [s, calm.matches ? [] : planReel(s, pace)]));
-    for (const b of booths) {
-      const pid = state.players[b.i].id;
-      if (slots.some((s) => s.pid === pid)) clearBooth(b, roles ? [] : ["cast", "locked"]);
-      else if (!keep.some((s) => s.pid === pid)) clearBooth(b);
-    }
+    const reels = new Map(reveal.map((s) => [s, calm.matches ? [] : planReel(s, pace)]));
+    for (const s of reveal) clearBooth(boothOf(s), target ? [] : ["locked"]);
+    // In una partita nuova si richiudono anche i posti rimasti vuoti.
+    if (reveal.length) for (const i of free) clearBooth(booths[i]);
     if (scrollY > 120) $("stage").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth" });
     await wait(650);
 
-    if (roles) await revealRoles(slots, pace, roles);
-    if (slots.length > 1) slots.forEach((s) => boothOf(s.pid).root.classList.add("wait"));
-    const order = D.shuffle(slots);
+    if (target) await mixNames(target, free, pace);
+    if (reveal.length > 1) for (const s of reveal) boothOf(s).root.classList.add("wait");
+    const order = reveal.slice().sort((a, b) => D.ROLES.indexOf(a.role) - D.ROLES.indexOf(b.role));
     for (const [i, s] of order.entries()) await revealChampion(s, reels.get(s), i, i === order.length - 1, pace);
 
     $("spot").classList.remove("on");
     busy = false;
   }
 
-  async function play(slots, { keep = [], roles = null }, commit) {
+  async function play(scene, commit) {
     FX.wake();
-    await perform(slots, keep, roles);
+    await perform(scene);
     FX.hush();
     commit();
     state.showing = true;
     save();
     renderAll();
-    if (slots.length > 1) {
+    if (scene.reveal?.length !== 1) {
       FX.finale();
       if (!skipping) booths.filter((b) => b.root.classList.contains("shown")).forEach((b) => sparks(b, 10));
     }
@@ -483,7 +533,8 @@
       ts: Date.now(), slots, result: "",
       dare: state.opts.dares ? D.pick(DARES.filter((d) => d !== lastDare)) : "",
     };
-    await play(slots, { roles: D.ROLES }, () => { state.games.unshift(game); state.games.length = Math.min(state.games.length, 100); });
+    const target = D.ROLES.map((r) => slots.find((s) => s.role === r)?.pid || null);
+    await play({ reveal: slots, target, free: [0, 1, 2, 3, 4] }, () => { state.games.unshift(game); state.games.length = Math.min(state.games.length, 100); });
   }
 
   // Stessi ruoli, campioni nuovi per chi non e' bloccato.
@@ -500,10 +551,10 @@
     if (!picks) return;
     notice = "";
     const next = free.map((s) => ({ ...s, champ: picks[s.role], out: [...s.out, s.champ] }));
-    await play(next, { keep }, () => { g.slots = g.slots.map((s) => next.find((n) => n.pid === s.pid) || s); });
+    await play({ reveal: next }, () => { g.slots = g.slots.map((s) => next.find((n) => n.pid === s.pid) || s); });
   }
 
-  // Stessa formazione, giocatori rimescolati: ruolo e campione viaggiano insieme.
+  // Stessa formazione, giocatori rimescolati: i campioni restano fermi al loro posto.
   async function swapPlayers() {
     const g = current();
     if (busy || !g) return;
@@ -512,13 +563,14 @@
     let deal;
     do deal = D.shuffle(free); while (deal.every((s, i) => s === free[i]));
     const next = free.map((s, i) => ({ ...s, role: deal[i].role, champ: deal[i].champ, out: deal[i].out }));
-    const keep = g.slots.filter((s) => !free.includes(s));
-    await play(next, { keep, roles: next.map((s) => s.role) }, () => { g.slots = g.slots.map((s) => next.find((n) => n.pid === s.pid) || s); });
+    const slots = g.slots.map((s) => next.find((n) => n.pid === s.pid) || s);
+    const target = D.ROLES.map((r) => slots.find((s) => s.role === r)?.pid || null);
+    await play({ target, free: next.map((s) => D.ROLES.indexOf(s.role)) }, () => { g.slots = slots; });
   }
 
   async function reroll(i) {
     const g = current();
-    const slot = g?.slots.find((s) => s.pid === state.players[i].id);
+    const slot = slotAt(i);
     if (busy || !slot || slot.keep || slot.rerolls >= state.opts.rerolls) return;
     const taken = g.slots.filter((s) => s !== slot).map((s) => s.champ);
     const used = [...(state.opts.fearless ? usedIds() : []), slot.champ, ...slot.out];
@@ -527,7 +579,7 @@
     if (picks[slot.role] === slot.champ) return say(`In ${ROLE_NAME[slot.role]} non c'è nessun altro da pescare.`, true);
     notice = "";
     const next = { ...slot, champ: picks[slot.role], out: [...slot.out, slot.champ], rerolls: slot.rerolls + 1 };
-    await play([next], { keep: g.slots.filter((s) => s !== slot) }, () => { g.slots = g.slots.map((s) => (s === slot ? next : s)); });
+    await play({ reveal: [next] }, () => { g.slots = g.slots.map((s) => (s === slot ? next : s)); });
   }
 
   /* ---------- pannelli ---------- */
@@ -585,6 +637,7 @@
     save();
     renderPlayers();
     if (busy) return;
+    if (!current()) seats = idleSeats();
     renderSigns();
     renderTools();
   }

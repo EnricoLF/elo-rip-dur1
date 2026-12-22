@@ -6,9 +6,9 @@ Randomizer per le partite di League of Legends della squadra: a ognuno dei cinqu
 
 Apri `index.html` nel browser: non c'è niente da installare o compilare. In alternativa `npm start` lo serve su http://localhost:8080.
 
-1. **Estrai la squadra**: prima si fermano i ruoli, poi si apre un portale alla volta e il rullo rallenta fino al campione. La barra spaziatrice fa partire l'estrazione, Esc la salta.
+1. **Estrai la squadra**: le colonne sono sempre Top, Jungle, Mid, ADC e Support, e i nomi si mescolano finché ognuno trova il suo posto. Poi si apre un portale alla volta, dal top al support, e il rullo rallenta fino al campione. La barra spaziatrice fa partire l'estrazione, Esc la salta.
 2. Se un pick non piace, **Rilancia** lo cambia (un rilancio a testa, regolabile).
-3. Il **lucchetto** blocca un campione: **Rifai i campioni** cambia solo gli altri, **Scambia i giocatori** rimescola chi gioca cosa.
+3. Il **lucchetto** blocca un campione: **Rifai i campioni** cambia solo gli altri, **Scambia i giocatori** rimescola solo i nomi, a campioni fermi.
 4. A fine partita segna **Vittoria** o **Sconfitta**: il conto si tiene da solo, anche per giocatore.
 
 Altre regolazioni:
