@@ -89,6 +89,11 @@ test("i pezzi scelti spendono piu' oro possibile, e a parita' vince il piu' gros
   assert.equal(S.basket(3031, full, 1500).buy.length, 1);
 });
 
+test("i doppioni si contano una volta sola", () => {
+  assert.deepEqual(S.names([1042, 1001, 1042]), ["Daga x2", "Stivali"]);
+  assert.deepEqual(S.names([]), []);
+});
+
 test("quello che avanza va su stivali, oggetto dopo o lume di controllo", () => {
   const go = (o) => S.trip({ id: "Caitlyn", role: "adc", minute: 8, cs: 60, foes: [], ...o });
   assert.equal(go({ id: "Nessuno" }), null);

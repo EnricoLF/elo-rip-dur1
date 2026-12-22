@@ -253,7 +253,10 @@
     return { start: one("s"), boots: one("b"), steps };
   }
 
-  const api = { next, basket, trip, path, threat, farm, income, recipe, item, cost, worth };
+  // I nomi di quello che si compra, con i doppioni contati: ["Daga x2", "Stivali"].
+  const names = (ids) => [...new Set(ids)].map((id) => { const n = ids.filter((x) => x === id).length; return item(id)[0] + (n > 1 ? ` x${n}` : ""); });
+
+  const api = { names, next, basket, trip, path, threat, farm, income, recipe, item, cost, worth };
   if (node) module.exports = api;
   else root.EloShop = api;
 })(this);

@@ -78,7 +78,7 @@
     if (!trip) return null;
     const { goal, whole } = trip;
     const pics = (ids) => ids.map((id) => shelf.get(id)).filter((n) => n !== undefined);
-    const names = [...(whole ? trip.buy.slice(1) : trip.buy).map((id) => SHOP.item(id)[0]), ...(trip.ward ? [trip.ward.name] : [])];
+    const names = [...SHOP.names(whole ? trip.buy.slice(1) : trip.buy), ...(trip.ward ? [trip.ward.name] : [])];
     const parts = whole ? trip.buy.slice(1) : trip.buy;
     return { tone: "", title: { icons: pics([goal.id]), text: whole ? `Compra ${goal.name}` : `${goal.name}: mancano ${thousands(trip.left - trip.rest)}` }, lines: [
       names.length ? { icons: pics(parts).slice(0, 4), text: `${whole ? "Poi" : "Ora"}: ${names.join(", ")}` } : "",

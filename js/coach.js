@@ -88,6 +88,9 @@
     let lastDragon = -1;
     let lastBaron = -1;
     let result = "";
+    // Gli obiettivi presi, in ordine: { t, side, what }.
+    const log = [];
+    const mark = (side, what, e) => { if (side) log.push({ t: Math.round(e.EventTime), side: side === us ? "us" : "them", what }); };
     for (const e of raw.events?.Events || []) {
       const by = owner.get(bare(e.KillerName)) || (e.Assisters || []).map((n) => owner.get(bare(n))).find(Boolean) || null;
       const there = where(e, seat, hunter);
@@ -96,20 +99,25 @@
         const lost = sideOf(e.TurretKilled);
         const won = lost ? other(lost) : by;
         if (won) won.towers++;
+        mark(won, "torre", e);
       } else if (e.EventName === "InhibKilled") {
         const lost = sideOf(e.InhibKilled) || (by && other(by));
         if (lost) lost.open.set(e.InhibKilled, e.EventTime);
+        mark(lost && other(lost), "inibitore", e);
       } else if (e.EventName === "InhibRespawned") {
         for (const s of [us, them]) s.open.delete(e.InhibRespawned);
       } else if (e.EventName === "DragonKill") {
         lastDragon = e.EventTime;
         if (by && /elder/i.test(e.DragonType)) by.elder = e.EventTime;
         else if (by) by.dragons++;
+        mark(by, "drago", e);
       } else if (e.EventName === "BaronKill") {
         lastBaron = e.EventTime;
         if (by) by.baron = e.EventTime;
+        mark(by, "Barone", e);
       } else if (e.EventName === "HeraldKill") {
         if (by) by.herald = e.EventTime;
+        mark(by, "Araldo", e);
       } else if (e.EventName === "GameEnd") {
         result = e.Result === "Win" ? "W" : "L";
       }
@@ -125,7 +133,7 @@
       baron: lastBaron < 0 ? 1200 : lastBaron + 360,
     } : null;
     const me = meRaw ? { ...us.players.find((p) => p.raw === meRaw), gold: Math.floor(raw.activePlayer?.currentGold || 0), hp: raw.activePlayer?.hp ?? null } : null;
-    return { time, us, them, me, rift, classic, soul, next, result, hunter, spot, blue: ourTeam === "ORDER" };
+    return { time, us, them, me, rift, classic, soul, next, result, hunter, spot, log, blue: ourTeam === "ORDER" };
   }
 
   /* ---------- dove si e' visto il loro jungler ---------- */
@@ -338,7 +346,7 @@
     // Oggetti: cosa si puo' finire adesso, e se conviene farlo prima di un obiettivo.
     const goal = trip?.goal;
     if (goal && !back && min > 3) {
-      const names = trip.buy.map((i) => SHOP.item(i)[0]).join(" e ");
+      const names = SHOP.names(trip.buy).join(" e ");
       const reason = goal.why.length ? `${goal.name}: ${goal.why.join(", ")}.` : "";
       const soon = g.next ? Math.min(...[g.next.dragon, g.next.baron].map((t) => t - g.time).filter((t) => t > 25)) : Infinity;
       const rush = soon < 110 ? `L'obiettivo nasce tra ${Math.round(soon / 5) * 5} secondi: compra e poi vacci.` : "";

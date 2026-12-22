@@ -64,7 +64,7 @@
 
     /* ---------- perche' tornare ---------- */
 
-    const names = trip.buy.map((i) => SHOP.item(i)[0]);
+    const names = SHOP.names(trip.buy);
     const big = trip.whole || trip.spent >= 800;
     // Quanto manca al prossimo pezzo che conta: se basta un'ondata, conviene aspettarla.
     const steps = [trip.goal.left, ...trip.goal.missing.map((m) => m.cost).filter((c) => c >= 800)].map((c) => c - me.gold).filter((c) => c > 0);

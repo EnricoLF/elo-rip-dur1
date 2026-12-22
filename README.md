@@ -77,6 +77,12 @@ Dal 2:30 al 14', per chi gioca in corsia, i consigli dicono se è il momento del
 - **Quello che il gioco non dice.** Dove si trova l'ondata e quanta vita ha la torre non arrivano alle app: per questo c'è sempre un'alternativa con il "se", e il rischio per la torre è una stima.
 - **Da dove vengono le regole.** Dalle guide di [MetaBot](https://metabot.gg/en/league/guides/when-to-recall-back-timing-economy), [Dignitas](https://dignitas.gg/articles/blogs/League-of-Legends/14101/surfs-up-a-definitive-guide-to-wave-management-in-league-of-legends), [Mobalytics](https://mobalytics.gg/lol/guides/5-best-recall-timers) e [mid.gg](https://mid.gg/guides/wave-management), lette negli estratti di un motore di ricerca e non per intero. Ogni consiglio nella pagina porta il link alle sue. Le soglie (35% di vita, 60 secondi dal drago, quanto vantaggio serve) sono scelte nostre: non sono state misurate sulle partite.
 
+### Com'è andata a te
+
+A fine partita, per chi ha l'app aperta: quando sei tornato in base e con quanto oro, per quanto tempo ne hai tenuto fermo in tasca, i minion al 10' rispetto al solito e le morti dopo cui loro hanno preso un obiettivo. Sotto c'è la lista dei consigli che hai visto, da segnare **Utile** o **Sbagliato**: serve a capire quali correggere.
+
+Restano le ultime dieci partite, in fondo a **Partite**, con **Scarica** e **Cancella tutto**. Stanno solo in questo browser e senza nomi di giocatori. Le partite sotto i 5 minuti non si tengono, e se l'app ha perso un pezzo di partita lo dice. "Loro hanno preso un obiettivo mentre eri a terra" è un fatto: che sia stato per quella morte, no.
+
 ### Regole di Riot
 
 Il programma legge soltanto, da due indirizzi locali: il client (`/lol-gameflow/v1/gameflow-phase` e `/lol-champ-select/v1/session`) e la [Live Client Data API](https://developer.riotgames.com/docs/lol) della partita. Non accetta partite, non sceglie campioni, non tocca la memoria del gioco e non manda niente fuori dal PC.
@@ -157,6 +163,7 @@ npm run sync
 | `js/plan.js`, `js/live.js` | Sezioni "Come giocarla" e "Dal vivo" |
 | `js/eye.js`, `js/eye-worker.js`, `js/sight.js` | Lettura della minimappa: riconoscimento, lavoro in disparte, pannello |
 | `js/overlay.js`, `js/align.js` | Cosa scrivere nel riquadro sopra il gioco e sul tabellone; come allineare i numeri |
+| `js/diary.js`, `js/review.js` | Riepilogo a fine partita e ultime partite viste |
 | `js/demo.js` | La partita finta |
 | `companion/server.mjs`, `Avvia.bat` | Il programma che si collega al client |
 | `companion/overlay.mjs`, `companion/overlay.ps1`, `companion/Overlay.cs` | Il riquadro sopra il gioco, solo per Windows |

@@ -14,6 +14,7 @@
   const L = window.EloBoard;
   const OVER = window.EloOverlay;
   const ALIGN = window.EloAlign;
+  const REVIEW = window.EloReview;
   const likes = window.EloAdvisor.likes(window.EloStats);
 
   let linked = false;
@@ -129,7 +130,7 @@
     const soon = g.next ? Math.min(...[g.next.dragon, g.next.baron].map((t) => t - g.time).filter((t) => t > 0)) : Infinity;
     const trip = g.me?.id ? SHOP.trip({ ...g.me, minute: g.time / 60, foes, soon }) : null;
     const { state: lead, tips } = K.advise(g, us, them, chance, { stake: L.stake, jungle, trip });
-    if (!demo) follow(g);
+    if (!demo) { follow(g); REVIEW.feed(g, tips); }
     if (g.result) finish(g);
     const question = !demo && g.result && match.question;
     title(!g.result ? lead.text : !demo && match.brief ? "Partita finita" : g.result === "W" ? "Vittoria" : "Sconfitta", ended || us.style?.line || "", K.mmss(g.time));
@@ -142,7 +143,7 @@
     const card = (t) => el("li", {}, el("h3", { textContent: t.title }), el("ul", {}, ...t.options.map((o) => el("li", { textContent: o }))),
       t.from ? el("p", { className: "fine" }, "Regole prese da: ", ...t.from.flatMap(([name, href], i) => [i ? ", " : "", el("a", { href, target: "_blank", rel: "noreferrer", textContent: name })]), ".") : "");
     $("liveBody").replaceChildren(question ? el("div", { className: "asked" }, ...question.map(([text, act]) => el("button", { type: "button", className: "ghost", textContent: text, onclick: act }))) : "", el("div", { className: "match" },
-      el("div", {}, g.result ? "" : el("ul", { className: "tips" }, ...tips.map(card)), g.result ? "" : shopping(g, buys, trip)),
+      el("div", {}, g.result ? (!demo && REVIEW.panel()) || "" : el("ul", { className: "tips" }, ...tips.map(card)), g.result ? "" : shopping(g, buys, trip)),
       el("div", {},
         g.result || g.time < 180 ? "" : el("div", { className: "odds" }, el("strong", { textContent: Math.round(chance * 100) + "%" }),
           el("span", { textContent: "di vittorie da una situazione così" })),
