@@ -1,0 +1,112 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const E = require("../js/eye.js");
+const I = require("../js/mapicons.js");
+const { CHAMPIONS } = require("../js/champions.js");
+
+// Un "ritratto" inventato ma ricco di dettagli, uguale a ogni prova.
+function face(seed) {
+  let s = seed;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const n = 48;
+  const px = new Uint8ClampedArray(n * n * 4).fill(255);
+  const blobs = Array.from({ length: 16 }, () => [rnd() * n, rnd() * n, 3 + rnd() * 7, rnd() * 255, rnd() * 255, rnd() * 255]);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (const [u, v, r, ...c] of blobs) if (Math.hypot(x - u, y - v) < r) c.forEach((k, i) => { px[(y * n + x) * 4 + i] = k; });
+  return px;
+}
+function scene(put) {
+  const px = new Uint8ClampedArray(256 * 256 * 4);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) px.set((Math.floor(x / 22) + Math.floor(y / 17)) % 2 ? [90, 95, 60, 255] : [20, 24, 20, 255], (y * 256 + x) * 4);
+  for (const [f, cx, cy, ringColor] of put) {
+    const d = 24;
+    const small = E.shrink(f, 48, d);
+    for (let y = -14; y <= 14; y++) for (let x = -14; x <= 14; x++) {
+      const r = Math.hypot(x, y);
+      const o = ((cy + y) * 256 + cx + x) * 4;
+      if (r <= 11) for (let c = 0; c < 3; c++) px[o + c] = small[((y + 12) * d + x + 12) * 3 + c];
+      else if (r <= 13.2) px.set(ringColor, o);
+    }
+  }
+  return px;
+}
+const RED = [200, 50, 46];
+const BLUE = [60, 180, 220];
+const seen = (px) => E.detail(px, 256, 256, 4);
+
+test("trova l'icona giusta al posto giusto, e non quella che manca", () => {
+  const [a, b, c] = [face(11), face(222), face(3333)];
+  const px = scene([[a, 80, 60, RED], [b, 170, 200, BLUE]]);
+  const img = seen(px);
+  const ground = seen(scene([]));
+  const m = (f) => E.model([f], 48, [23, 24, 25]);
+  const hit = E.find(img, m(a));
+  assert.ok(Math.hypot(hit.px - 80, hit.py - 60) <= 1.5);
+  assert.ok(E.trust(px, img, ground, hit, 24) > E.SURE + 0.1);
+  // Lo stesso posto non e' dell'altro campione.
+  assert.ok(E.at(img, m(b), hit) < hit.score - 0.2);
+  // Un campione assente resta sotto la soglia.
+  const none = E.find(img, m(c));
+  assert.ok(!none || E.trust(px, img, ground, none, 24) < E.SURE);
+});
+
+test("l'anello distingue i nemici, e dove si vede la mappa non c'e' nessuno", () => {
+  const f = face(77);
+  const px = scene([[f, 60, 60, RED], [f, 190, 190, BLUE]]);
+  assert.ok(E.ring(px, { px: 60, py: 60 }, 24) > 0.2);
+  assert.ok(E.ring(px, { px: 190, py: 190 }, 24) < -0.2);
+  const ground = seen(scene([]));
+  assert.ok(E.bare(seen(px), ground, { px: 128, py: 100 }, 24) > 0.9);
+  assert.ok(E.bare(seen(px), ground, { px: 60, py: 60 }, 24) < 0.32);
+});
+
+test("i posti hanno il nome che usano i giocatori, dai due lati", () => {
+  const at = (a, b, blue = true) => E.place((a + 120) / 14990, 1 - (b + 120) / 15100, blue).say;
+  // Coordinate di gioco note: torri, fosse e campi.
+  assert.equal(at(981, 10441), "top");
+  assert.equal(at(13866, 4505), "bot");
+  assert.equal(at(5846, 6396), "mid");
+  assert.equal(at(9866, 4414), "fossa del drago");
+  assert.equal(at(5007, 10471), "fossa del Barone");
+  assert.equal(at(3800, 7900), "vostra giungla, lato top");
+  assert.equal(at(3800, 7900, false), "sua giungla, lato top");
+  assert.equal(at(7700, 4000), "vostra giungla, lato bot");
+  assert.equal(at(11000, 7000), "sua giungla, lato bot");
+  assert.equal(at(400, 400), "nella vostra base");
+  assert.equal(E.place(0.97, 0.03, true).home, true);
+});
+
+test("si annuncia quando compare o cambia posto, non a ogni immagine", () => {
+  const w = E.watcher(true);
+  const top = { x: 0.08, y: 0.3, score: 0.95 };
+  const drake = { x: 0.67, y: 0.7, score: 0.95 };
+  const run = (from, to, hit) => { let n = 0; for (let t = from; t < to; t += 250) n += w.step(t, hit).news; return n; };
+  assert.equal(run(0, 4000, top), 1);
+  // Sparisce un attimo, per un ping o un'altra icona sopra: niente doppioni.
+  assert.equal(run(4000, 5500, null), 0);
+  assert.equal(w.step(5500, null).seen, null);
+  assert.equal(run(5750, 6500, top), 0);
+  // Si sposta: si dice, una volta sola.
+  assert.equal(run(8000, 12000, drake), 1);
+  // Via per un po' e poi di nuovo li'.
+  assert.equal(run(12000, 20000, null), 0);
+  assert.equal(run(20000, 21000, drake), 1);
+  // Nella sua base non interessa a nessuno.
+  assert.equal(run(40000, 42000, { x: 0.97, y: 0.03, score: 0.95 }), 0);
+});
+
+test("un riconoscimento incerto deve ripetersi nello stesso punto", () => {
+  const w = E.watcher(true);
+  const weak = (x) => ({ x, y: 0.5, score: E.SURE + 0.02 });
+  assert.equal(w.step(0, weak(0.2)).seen, null);
+  assert.equal(w.step(250, weak(0.7)).seen, null);
+  assert.ok(w.step(500, weak(0.71)).seen);
+  assert.equal(E.watcher(true).step(0, { x: 0.2, y: 0.5, score: E.SURE - 0.01 }).seen, null);
+});
+
+test("ogni campione ha la sua icona per la minimappa", () => {
+  for (const c of CHAMPIONS) assert.ok(I.of[c.id]?.length, c.id);
+  assert.ok(Math.max(...Object.values(I.of).flat()) < I.cols * I.rows);
+  for (const f of ["minimap.webp", "map11.webp"]) assert.ok(fs.statSync(path.join(__dirname, "../assets", f)).size > 5000);
+});

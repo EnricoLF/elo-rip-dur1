@@ -62,7 +62,21 @@ Il programma legge soltanto, da due indirizzi locali: il client (`/lol-gameflow/
 
 I consigli in partita usano solo ciò che i giocatori vedono già (tabellone, annunci, timer degli obiettivi) e propongono più strade. È comunque una zona grigia: Riot non approva le app che [dettano le azioni](https://x.com/RiotGamesDevRel/status/1961628936665964578) e tra i vantaggi scorretti cita quelle che [traggono conclusioni al posto di chi gioca](https://support-leagueoflegends.riotgames.com/hc/en-us/articles/225266848-Third-Party-Applications). Non ci sono i tempi di ultimate e incantesimi nemici, che le [regole per le app esterne](https://support-developer.riotgames.com/hc/en-us/articles/22698698001939-League-of-Legends) vietano: meglio non aggiungerli. Riot chiede anche di registrare sul suo [portale](https://developer.riotgames.com) le app che usano l'API del client, che non è supportata ufficialmente e può cambiare senza preavviso.
 
-**Il jungler nemico.** I dati che il gioco dà alle app non dicono dove sono i giocatori. La memoria del gioco non si legge: Riot la blocca alle app sconosciute dal 6 ottobre 2026. Leggere la minimappa da una cattura dello schermo sarebbe possibile, ma non risulta né vietato né approvato in modo esplicito: per ora qui non si fa. L'app lo segnala quando partecipa a un'uccisione o prende un obiettivo, cose che annuncia già il gioco, oppure quando qualcuno preme **Visto in Top, Mid o Bot**. Da lì mostra dove si trova di solito un jungler dopo quei secondi.
+**Il jungler nemico.** I dati che il gioco dà alle app non dicono dove sono i giocatori. La memoria del gioco non si legge: Riot la blocca alle app sconosciute dal 6 ottobre 2026. L'app lo segnala quando partecipa a un'uccisione o prende un obiettivo, cose che annuncia già il gioco, oppure quando qualcuno preme **Visto in Top, Mid o Bot**. Da lì mostra dove si trova di solito un jungler dopo quei secondi. In più, se la si accende, c'è la lettura della minimappa.
+
+### Leggere la minimappa
+
+Spenta all'inizio di ogni sessione. Nel riquadro **Il loro jungler** si preme **Guarda la minimappa**, si sceglie lo schermo dove si gioca e, quando compare l'icona del loro jungler, l'app dice dove: "Lee Sin, fossa del drago". Solo il fatto: nessun consiglio e nessuna percentuale partono da qui.
+
+- Servono Chrome o Edge su PC, l'app aperta da `Avvia.bat` e il gioco **a schermo intero senza bordi**.
+- La minimappa si trova da sola. Se non ci riesce, **Indica dov'è la minimappa** la fa segnare a mano.
+- **Cerca** cambia il campione da seguire: comodo per provarla contro i bot.
+- Le immagini restano nel browser: non si salvano e non si mandano a nessuno. **Salva quello che vede** scarica l'ultimo ritaglio solo se lo si preme.
+- Quello che è nella nebbia non c'è sullo schermo, quindi non si vede nemmeno qui.
+
+**Il rischio.** Riot non ha approvato questa funzione. Tra i vantaggi scorretti cita le informazioni nascoste di proposito e le conclusioni tratte al posto di chi gioca; sulla minimappa letta dallo schermo non abbiamo trovato una regola esplicita. C'è però chi, pubblicando un [modello simile](https://huggingface.co/boboyes/leagueoflegends-minimap-detection), avverte che usarlo in partita viola i termini di Riot e porta al ban permanente. L'app non fa nulla per nascondersi. La scelta è di chi gioca: meglio chiedere prima a Riot dal suo [portale](https://developer.riotgames.com) e provarla in una partita personalizzata.
+
+**Quanto ci prende.** Provata solo su [minimappe ricostruite](https://huggingface.co/datasets/boboyes/leagueoflegends-minimap), mai su una partita vera. Su 97 immagini mai usate per regolarla trova in un solo sguardo il 73% dei nemici (il 79% se nessuno li copre), sempre nel posto giusto, e segnala per sbaglio 3 campioni assenti su 776. Guarda quattro volte al secondo, e un riconoscimento incerto deve ripetersi. Con uno schermo finto, dall'icona alla voce passano 0,1-0,7 secondi. Con i colori per daltonici riconosce meno, perché usa anche l'anello rosso dei nemici.
 
 ## Da dove vengono i numeri
 
@@ -117,15 +131,18 @@ npm run sync
 | `js/app.js` | Interfaccia e animazioni |
 | `js/serious.js` | La draft della modalità seria |
 | `js/plan.js`, `js/live.js` | Sezioni "Come giocarla" e "Dal vivo" |
+| `js/eye.js`, `js/eye-worker.js`, `js/sight.js` | Lettura della minimappa: riconoscimento, lavoro in disparte, pannello |
 | `js/demo.js` | La partita finta |
 | `companion/server.mjs`, `Avvia.bat` | Il programma che si collega al client |
 | `js/audio.js` | Effetti sonori sintetizzati |
 | `js/ddragon.js`, `assets/` | Titoli e immagini, generati da `npm run sync` |
+| `js/mapicons.js`, `assets/minimap.webp`, `assets/map11.webp` | Icone della minimappa e mappa vuota, generate da `node tools/sync-map.mjs` |
+| `AUDIT.md` | Richiesta di revisione da dare a un altro agente |
 | `tests/` | Test delle regole (`npm test`) |
 
 ## Quando esce un campione nuovo
 
-Online compare da solo: l'app chiede a Data Dragon la patch corrente e ne deduce il ruolo dalla classe. Per averlo anche offline e con il ruolo giusto, aggiungi una riga in `js/champions.js` e una in `js/traits.js`, poi lancia `npm run sync` (serve ffmpeg).
+Online compare da solo: l'app chiede a Data Dragon la patch corrente e ne deduce il ruolo dalla classe. Per averlo anche offline e con il ruolo giusto, aggiungi una riga in `js/champions.js` e una in `js/traits.js`, poi lancia `npm run sync` e `node tools/sync-map.mjs` (serve ffmpeg).
 
 ---
 

@@ -430,6 +430,18 @@ footer p { max-width: 1166px; margin: 0 auto 6px; }
 .zones b { display: block; font: 700 22px/1.1 var(--cond); color: var(--gold-1); font-variant-numeric: tabular-nums; }
 .zones .hot { border-color: #ff9d8a; background: #4a171466; }
 .tracker .fine { margin: 12px 0; }
+.eye { margin: 14px 0; padding: 12px 14px 14px; border: 1px solid var(--gold-4); }
+.eye .fine { margin: 0 0 12px; }
+.eyerow { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: start; margin-bottom: 12px; }
+.eyerow[hidden] { display: none; }
+.eyerow > div { display: grid; gap: 10px; justify-items: start; }
+.eyeview { width: 132px; height: 132px; border: 1px solid var(--gold-3); }
+.eyewho { display: grid; gap: 4px; color: var(--grey); font-size: 14px; }
+.eyewho select { max-width: 100%; }
+.eyepick { max-width: min(1100px, 94vw); padding: 20px; border: 1px solid var(--gold-3); background: var(--black); color: var(--gold-1); }
+.eyepick::backdrop { background: #010a13cc; }
+.eyepick canvas { display: block; width: 100%; margin: 14px 0; cursor: crosshair; touch-action: none; }
+.marks3 { display: flex; flex-wrap: wrap; gap: 8px; }
 .marks { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; }
 .marks > span { padding-right: 6px; color: var(--grey); }
 .marks .ghost { padding-inline: 6px; }

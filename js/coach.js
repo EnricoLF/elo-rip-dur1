@@ -120,7 +120,7 @@
       baron: lastBaron < 0 ? 1200 : lastBaron + 360,
     } : null;
     const me = meRaw ? { ...us.players.find((p) => p.raw === meRaw), gold: Math.floor(raw.activePlayer?.currentGold || 0) } : null;
-    return { time, us, them, me, classic, soul, next, result, hunter, spot };
+    return { time, us, them, me, classic, soul, next, result, hunter, spot, blue: ourTeam === "ORDER" };
   }
 
   /* ---------- dove si e' visto il loro jungler ---------- */
@@ -145,18 +145,19 @@
 
   const PLACE = ["top", "mid", "bot"];
   /*
-   * manual: { zone, t } se qualcuno ha premuto "visto". Vale l'avvistamento piu'
+   * manual: { zone, t } se qualcuno ha premuto "visto", oppure dalla minimappa
+   * condivisa (js/sight.js), con eye e il posto in `say`. Vale l'avvistamento piu'
    * recente. `odds` e' dove si trova di solito un jungler dopo quel tempo:
    * [alto, centro, basso, base], misurato sulle partite vere.
    */
   function hunt(g, manual = null) {
     const p = g.hunter;
     if (!p) return null;
-    const spot = manual && manual.t <= g.time + 5 && (!g.spot || manual.t >= g.spot.t) ? { ...manual, how: "da voi" } : g.spot;
+    const spot = manual && manual.t <= g.time + 5 && (!g.spot || manual.t >= g.spot.t) ? { how: "da voi", ...manual } : g.spot;
     const ago = spot ? Math.max(0, g.time - spot.t) : Infinity;
     const after = B.jungle.after.findIndex((s) => ago <= s);
-    const odds = spot && after >= 0 ? B.jungle[g.time < 840 ? "early" : "late"][after][spot.zone] : null;
-    return { p, spot, ago, odds, place: spot ? PLACE[spot.zone] : "" };
+    const odds = spot && !spot.eye && after >= 0 ? B.jungle[g.time < 840 ? "early" : "late"][after][spot.zone] : null;
+    return { p, spot, ago, odds, place: spot ? PLACE[spot.zone] || "base" : "" };
   }
 
   /*
@@ -303,6 +304,8 @@
         pit ? `Drago${val(dragonKey(g.us))} senza la loro Punizione.` : "Entrate nel suo bosco: campi e visione dalla parte della corsia che spinge.",
         "Chi è in corsia può spingere senza guardarsi le spalle.",
       ]);
+      // Quello che si legge dalla minimappa si dice e basta, senza consigli sopra.
+      else if (spot?.eye) { /* niente */ }
       else if (odds && since <= 60 && min < 25) add(since <= 25 ? 73 : 56, `jg-${Math.round(spot.t)}`, `${j.name} visto ${since < 8 ? "adesso " : ""}in ${place}`, [
         far ? `${far === "top" ? "Top" : "Bot"} può spingere: in questo momento è lì solo ${inPct(odds[2 - spot.zone])} dei casi.` : "Top e bot: è a metà strada da tutti e due, spinta solo con la ward messa.",
         `Chi è in ${place} non si allunghi ancora: ci resta ${inPct(odds[spot.zone])} dei casi.`,

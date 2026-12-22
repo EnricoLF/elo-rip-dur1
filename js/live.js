@@ -9,6 +9,7 @@
   const C = window.EloComp;
   const K = window.EloCoach;
   const SHOP = window.EloShop;
+  const EYE = window.EloSight;
   const L = window.EloBoard;
   const likes = window.EloAdvisor.likes(window.EloStats);
 
@@ -116,7 +117,8 @@
     lastGame = { time: g.time, at: Date.now() };
     const foes = g.them.players.filter((p) => p.id).map((p) => ({ id: p.id, role: p.role, items: p.items, dmg: champs.get(p.id)?.dmg }));
     const buys = new Map(g.us.players.filter((p) => p.id).map((p) => [p.id, SHOP.next({ id: p.id, role: p.role, items: p.items, minute: g.time / 60, foes })]));
-    const jungle = K.hunt(g, mark);
+    if (EYE) EYE.game(demo ? null : g);
+    const jungle = K.hunt(g, sighted(g));
     const { state: lead, tips } = K.advise(g, us, them, chance, { stake: L.stake, jungle, shop: g.me && buys.get(g.me.id) });
     if (g.result) finish(g);
     title(g.result ? (g.result === "W" ? "Vittoria" : "Sconfitta") : lead.text, ended || us.style?.line || "", K.mmss(g.time));
@@ -167,24 +169,33 @@
     return el("div", { className: "buys" }, el("h3", { textContent: "Prossimo acquisto" }), el("ul", {}, ...list.map(row)));
   }
 
+  // L'ultimo avvistamento tra quello premuto a mano e quello della minimappa.
+  function sighted(g) {
+    const last = !demo && EYE?.latest();
+    if (!last || last.id !== g.hunter?.id) return mark;
+    const t = g.time - (Date.now() - last.at) / 1000;
+    return mark && mark.t > t ? mark : { zone: last.spot.zone, say: last.spot.say, t, eye: true, how: "sulla minimappa" };
+  }
+
   // Dove si e' visto il loro jungler, e tre bottoni per segnarlo al volo.
   function tracker({ p, spot, ago, odds, place }) {
     const pct = (v) => Math.round(v * 100) + "%";
     const text = p.dead ? `A terra per ${Math.round(p.back)} secondi.`
       : !spot ? "Non ancora visto."
+      : spot.eye ? (EYE.now() ? `Visibile adesso: ${spot.say}.` : `Visto ${ago < 60 ? `${Math.round(ago)} secondi` : K.mmss(ago)} fa: ${spot.say}.`)
       : `Visto in ${place} ${ago < 60 ? `${Math.round(ago)} secondi` : K.mmss(ago)} fa, ${spot.how}.`;
     const bar = odds && !p.dead ? el("p", { className: "zones" }, ...K.PLACE.map((n, i) => {
       const z = el("span", {}, el("b", { textContent: pct(odds[i]) }), n);
       if (odds[i] === Math.max(...odds)) z.className = "hot";
       return z;
-    })) : el("p", { className: "fine", textContent: "Appena qualcuno lo vede, premete dove." });
+    })) : spot?.eye ? "" : el("p", { className: "fine", textContent: "Appena qualcuno lo vede, premete dove." });
     const press = (zone, label) => el("button", { type: "button", className: "ghost", textContent: label, onclick: () => {
       mark = { zone, t: lastGame.time + (demo ? 0 : (Date.now() - lastGame.at) / 1000) };
       render();
     } });
     return el("div", { className: "tracker" }, el("h3", { textContent: "Il loro jungler" }),
       el("div", { className: "spotted" }, champIcon(p.id), el("div", {}, el("b", { textContent: p.name }), el("span", { textContent: text }))),
-      bar, el("div", { className: "marks" }, el("span", { textContent: "Visto in" }), ...K.PLACE.map((n, i) => press(i, n[0].toUpperCase() + n.slice(1)))));
+      EYE?.can && linked && !demo ? EYE.panel : "", bar, el("div", { className: "marks" }, el("span", { textContent: "Visto in" }), ...K.PLACE.map((n, i) => press(i, n[0].toUpperCase() + n.slice(1)))));
   }
 
   // A fine partita il risultato si segna da solo, se la squadra era quella estratta.
@@ -212,12 +223,18 @@
     $("voice").textContent = voice ? "Voce accesa" : "Leggi ad alta voce";
     if (voice) talk("Va bene, vi leggo i consigli importanti."); else synth.cancel();
   };
-  function talk(text) {
+  function talk(text, rate = 1) {
     const u = new SpeechSynthesisUtterance(text);
+    u.rate = rate;
     u.lang = "it-IT";
     u.voice = synth.getVoices().find((v) => v.lang.startsWith("it")) || null;
     synth.speak(u);
   }
+  // Gli avvistamenti hanno la precedenza sul resto, e sono sempre a voce.
+  EYE?.wire({
+    tell(text, urgent) { if (!synth) return; if (urgent) synth.cancel(); talk(text, urgent ? 1.15 : 1); },
+    changed() { if (!demo && state?.game) render(); },
+  });
   // Solo le novita' che contano, e la stessa cosa non prima di tre minuti.
   function speak(tip) {
     if (!voice || tip.weight < 50 || synth.speaking || Date.now() - (said.get(tip.id) || 0) < 180000) return;
@@ -233,13 +250,22 @@
     $("liveClock").textContent = clock;
   }
 
+  // La partita si ridisegna di continuo: mai sotto il dito di chi sta premendo,
+  // o mentre sceglie da un menu.
+  let [held, late] = [false, false];
+  $("liveBody").addEventListener("pointerdown", () => { held = true; });
+  for (const e of ["pointerup", "pointercancel"]) window.addEventListener(e, () => setTimeout(() => { held = false; if (late) render(); }));
+
   function render() {
+    late = held || (document.hasFocus() && document.activeElement?.tagName === "SELECT" && $("liveBody").contains(document.activeElement));
+    if (late) return;
     const s = demo ? demo.state : state;
     const show = !!s && (s.select || s.game || (s.phase && /^(GameStart|InProgress)$/.test(s.phase)) || over);
     $("vivo").hidden = !show;
     $("demoTag").hidden = $("stopDemo").hidden = !demo;
     renderLink();
     if (!s?.select) window.EloSerious.feed(null);
+    if (!s?.game) EYE?.game(null);
     if (!show) return;
     if (s.select) { over = false; ended = ""; if (serious()) followDraft(s.select); else renderSelect(s.select); } else if (s.game) renderGame(s.game);
     else if (!over) { title("Partita in caricamento", "I consigli partono appena il gioco risponde."); $("liveBody").replaceChildren(); }

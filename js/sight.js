@@ -1,0 +1,195 @@
+/*
+ * Minimappa dallo schermo condiviso: spenta finche' non la accende chi gioca,
+ * ogni volta. Dice solo dove si vede il loro jungler, mai cosa fare.
+ * Il browser chiede sempre il permesso e mostra che lo schermo e' condiviso.
+ */
+{
+  const { $, el, champs } = window.EloApp;
+  const SAVED = "elo-rip-dur1-minimappa";
+  const can = !!navigator.mediaDevices?.getDisplayMedia && !!window.Worker && !!window.OffscreenCanvas;
+
+  let track = null;
+  let worker = null;
+  let video = null;
+  let state = "off";
+  let info = {};
+  let now = null;     // dove si vede adesso, o null
+  let latest = null;  // { spot, at } dell'ultima volta che si e' visto
+  let cast = null;
+  let target = "";
+  let tell = () => {};
+  let changed = () => {};
+
+  /* ---------- pannello: sempre gli stessi elementi, la partita si ridisegna attorno ---------- */
+
+  const view = el("canvas", { width: 200, height: 200, className: "eyeview" });
+  view.setAttribute("role", "img");
+  view.setAttribute("aria-label", "La minimappa come la vede l'app");
+  const line = el("p", { className: "fine" });
+  line.setAttribute("role", "status");
+  const start = el("button", { type: "button", className: "ghost", textContent: "Guarda la minimappa", onclick: () => begin() });
+  const stop = el("button", { type: "button", className: "ghost", textContent: "Smetti di guardare", onclick: () => end() });
+  const byHand = el("button", { type: "button", className: "line", textContent: "Indica dov'è la minimappa", onclick: () => worker?.postMessage({ type: "still" }) });
+  const save = el("button", { type: "button", className: "line", textContent: "Salva quello che vede", onclick: () => download() });
+  const who = el("select", { onchange: () => { target = who.value; who.blur(); send(); } });
+  const pick = el("label", { className: "eyewho" }, "Cerca", who);
+  const panel = el("div", { className: "eye" }, line, el("div", { className: "eyerow" }, view, el("div", {}, pick, byHand, save)), start, stop);
+
+  const TEXT = {
+    off: "Se condividi lo schermo, l'app legge la minimappa e dice a voce dove si vede. Riot non l'ha approvata e potrebbe punire l'account: decidi tu, e provala prima in una partita personalizzata.",
+    wait: "Scegli lo schermo intero dove giochi.",
+    search: "Cerco la minimappa. Il gioco deve essere a schermo intero senza bordi.",
+    blind: "In quel riquadro non riconosco i vostri campioni. Prova a indicarlo di nuovo.",
+    idle: "Pronto: parte da solo quando comincia la partita.",
+    denied: "Schermo non condiviso, quindi non guardo niente.",
+    error: "Qualcosa è andato storto con lo schermo condiviso. Riprova.",
+  };
+  function draw() {
+    const on = !!track;
+    line.textContent = state === "ok" ? `Minimappa trovata, riconosco ${info.known} dei vostri ${info.all}.` : TEXT[state];
+    start.hidden = on;
+    stop.hidden = !on;
+    view.parentElement.hidden = !on;
+    view.hidden = state !== "ok";
+    save.hidden = state !== "ok";
+    byHand.hidden = !cast || state === "idle";
+    pick.hidden = !cast;
+  }
+
+  /* ---------- accendi e spegni ---------- */
+
+  async function begin() {
+    state = "wait";
+    draw();
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 5, max: 10 }, displaySurface: "monitor" }, audio: false, selfBrowserSurface: "exclude" });
+      [track] = stream.getVideoTracks();
+    } catch { state = "denied"; return draw(); }
+    track.onended = () => end();
+    worker = new Worker("js/eye-worker.js");
+    worker.onmessage = ({ data }) => heard(data);
+    worker.onerror = () => { end(); state = "error"; draw(); };
+    if (window.MediaStreamTrackProcessor) {
+      const stream = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable;
+      worker.postMessage({ type: "stream", stream }, [stream]);
+    } else {
+      video = el("video", { muted: true, srcObject: new MediaStream([track]) });
+      video.play();
+      worker.postMessage({ type: "clock" });
+    }
+    const box = savedBox();
+    if (box) worker.postMessage({ type: "box", box });
+    state = cast ? "search" : "idle";
+    tell("Va bene, guardo la minimappa.");
+    if (cast) send();
+    draw();
+  }
+  function end() {
+    track?.stop();
+    worker?.postMessage({ type: "stop" });
+    [track, worker, video, now, info, state] = [null, null, null, null, {}, "off"];
+    draw();
+    changed();
+  }
+  function send() {
+    worker?.postMessage({ type: "cast", cast: cast && { ...cast, target: target || cast.target } });
+  }
+
+  /* ---------- quello che arriva ---------- */
+
+  async function heard(m) {
+    // Gli ultimi messaggi possono arrivare a partita gia' finita.
+    if (!cast && /^(state|seen|gone|view)$/.test(m.type)) { m.view?.close(); return; }
+    if (m.type === "state") { info = m; state = m.state; }
+    if (m.type === "seen") {
+      const before = now?.key;
+      now = m.spot;
+      latest = { spot: m.spot, id: m.id, at: m.at };
+      if (m.news) tell(`${champs.get(m.id).name}, ${m.spot.say}.`, true);
+      if (m.news || before !== now.key) changed();
+    }
+    if (m.type === "gone") { now = null; changed(); }
+    if (m.type === "tick" && video?.videoWidth) { const picture = await createImageBitmap(video); worker?.postMessage({ type: "picture", picture }, [picture]); }
+    if (m.type === "view") {
+      const c = view.getContext("2d");
+      c.drawImage(m.view, 0, 0, view.width, view.height);
+      m.view.close();
+      if (m.spot) { c.strokeStyle = "#fff"; c.lineWidth = 3; c.beginPath(); c.arc(m.spot.x * view.width, m.spot.y * view.height, 13, 0, 7); c.stroke(); }
+      return;
+    }
+    if (m.type === "still") return choose(m.still);
+    if (m.type === "error") state = "error";
+    draw();
+  }
+
+  /* ---------- riquadro a mano, se da sola non la trova ---------- */
+
+  function savedBox() {
+    const { width: w, height: h } = track.getSettings();
+    try { const b = JSON.parse(localStorage.getItem(SAVED)); return b && b.w === w && b.h === h ? b.box : null; } catch { return null; }
+  }
+  function choose(still) {
+    const dialog = el("dialog", { className: "eyepick" });
+    const c = el("canvas", { width: still.width, height: still.height });
+    const g = c.getContext("2d");
+    let box = null;
+    const paint = () => {
+      g.drawImage(still, 0, 0);
+      if (box) { g.strokeStyle = "#c8aa6e"; g.lineWidth = still.width / 400; g.strokeRect(box.x, box.y, box.s, box.s); }
+      ok.disabled = !box || box.s < 80;
+    };
+    const point = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * (still.width / r.width), (e.clientY - r.top) * (still.height / r.height)]; };
+    let from = null;
+    c.onpointerdown = (e) => { from = point(e); c.setPointerCapture(e.pointerId); };
+    c.onpointermove = (e) => {
+      if (!from) return;
+      const [x, y] = point(e);
+      const s = Math.max(Math.abs(x - from[0]), Math.abs(y - from[1]));
+      box = { x: x < from[0] ? from[0] - s : from[0], y: y < from[1] ? from[1] - s : from[1], s };
+      paint();
+    };
+    c.onpointerup = () => { from = null; };
+    const use = (b) => {
+      if (b) localStorage.setItem(SAVED, JSON.stringify({ w: still.width, h: still.height, box: b })); else localStorage.removeItem(SAVED);
+      worker?.postMessage({ type: "box", box: b });
+      dialog.close();
+    };
+    const ok = el("button", { type: "button", className: "ghost", textContent: "È questa", onclick: () => use(box) });
+    dialog.append(el("p", { textContent: "Trascina un riquadro sulla minimappa, da un angolo all'altro." }), c,
+      el("div", { className: "marks3" }, ok, el("button", { type: "button", className: "ghost", textContent: "Cercala da sola", onclick: () => use(null) }), el("button", { type: "button", className: "ghost", textContent: "Annulla", onclick: () => dialog.close() })));
+    dialog.onclose = () => { still.close(); dialog.remove(); };
+    document.body.append(dialog);
+    paint();
+    dialog.showModal();
+  }
+  function download() {
+    view.toBlob((b) => { const a = el("a", { href: URL.createObjectURL(b), download: "minimappa.png" }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
+  }
+
+  /* ---------- per js/live.js ---------- */
+
+  window.EloSight = {
+    can,
+    panel,
+    on: () => state === "ok",
+    now: () => now,
+    // L'ultima volta che si e' visto: { id, spot, at } con at in millisecondi.
+    latest: () => latest,
+    wire(hooks) { ({ tell, changed } = hooks); },
+    // Chi c'e' in partita. Senza argomenti: partita finita.
+    game(g) {
+      const ids = (s) => s.players.map((p) => p.id).filter(Boolean);
+      const next = g && !g.result && g.classic && g.hunter ? { target: g.hunter.id, ours: ids(g.us), foes: ids(g.them), blue: g.blue } : null;
+      if (JSON.stringify(next) === JSON.stringify(cast)) return;
+      cast = next;
+      if (!cast?.foes.includes(target)) target = "";
+      who.replaceChildren(...(cast?.foes || []).map((id) => el("option", { value: id, textContent: champs.get(id).name })));
+      if (cast) who.value = target || cast.target;
+      now = latest = null;
+      if (track) state = cast ? "search" : "idle";
+      send();
+      draw();
+    },
+  };
+  draw();
+}
