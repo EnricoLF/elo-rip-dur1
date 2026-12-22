@@ -119,6 +119,15 @@ test("fuori dalla mappa classica niente tempi di drago e Barone", () => {
   assert.ok(!tips.some((t) => /^(dragon|soul|elder|baron-soon)/.test(t.id)));
 });
 
+test("la minimappa vale su tutta la Landa, non solo nella modalita' classica", () => {
+  const raw = frames()[1];
+  for (const [mode, map, rift, classic] of [["CLASSIC", 11, true, true], ["SWIFTPLAY", 11, true, false], ["PRACTICETOOL", 11, true, false], ["ARAM", 12, false, false]]) {
+    Object.assign(raw.gameData, { gameMode: mode, mapNumber: map });
+    const g = K.read(raw, champs);
+    assert.deepEqual([g.rift, g.classic], [rift, classic], mode);
+  }
+});
+
 test("dati assenti o a meta' non rompono niente", () => {
   assert.equal(K.read(null, champs), null);
   assert.equal(K.read({}, champs), null);

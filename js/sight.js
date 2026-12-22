@@ -44,9 +44,14 @@
     denied: "Schermo non condiviso, quindi non guardo niente.",
     error: "Qualcosa è andato storto con lo schermo condiviso. Riprova.",
   };
+  // Il jungler ha gia' la sua riga: se si cerca un altro, il posto si scrive qui.
+  const aside = () => {
+    const id = cast && (target || cast.target);
+    return now && id !== cast?.hunter ? ` ${champs.get(id).name}: ${now.say}.` : "";
+  };
   function draw() {
     const on = !!track;
-    line.textContent = state === "ok" ? `Minimappa trovata, riconosco ${info.known} dei vostri ${info.all}.` : TEXT[state];
+    line.textContent = state === "ok" ? `Minimappa trovata, riconosco ${info.known} dei vostri ${info.all}.${aside()}` : TEXT[state];
     start.hidden = on;
     stop.hidden = !on;
     view.parentElement.hidden = !on;
@@ -179,7 +184,10 @@
     // Chi c'e' in partita. Senza argomenti: partita finita.
     game(g) {
       const ids = (s) => s.players.map((p) => p.id).filter(Boolean);
-      const next = g && !g.result && g.classic && g.hunter ? { target: g.hunter.id, ours: ids(g.us), foes: ids(g.them), blue: g.blue } : null;
+      // Basta la Landa: vale anche in rapida, nello strumento di allenamento e
+      // contro pochi bot, dove un jungler puo' non esserci.
+      const foes = g ? ids(g.them) : [];
+      const next = foes.length && !g.result && g.rift && ids(g.us).length ? { target: g.hunter?.id || foes[0], hunter: g.hunter?.id || "", ours: ids(g.us), foes, blue: g.blue } : null;
       if (JSON.stringify(next) === JSON.stringify(cast)) return;
       cast = next;
       if (!cast?.foes.includes(target)) target = "";

@@ -70,7 +70,7 @@ Spenta all'inizio di ogni sessione. Nel riquadro **Il loro jungler** si preme **
 
 - Servono Chrome o Edge su PC, l'app aperta da `Avvia.bat` e il gioco **a schermo intero senza bordi**.
 - La minimappa si trova da sola. Se non ci riesce, **Indica dov'è la minimappa** la fa segnare a mano.
-- **Cerca** cambia il campione da seguire: comodo per provarla contro i bot.
+- **Cerca** cambia il campione da seguire. Per provarla basta anche un solo bot, in personalizzata o nello strumento di allenamento.
 - Le immagini restano nel browser: non si salvano e non si mandano a nessuno. **Salva quello che vede** scarica l'ultimo ritaglio solo se lo si preme.
 - Quello che è nella nebbia non c'è sullo schermo, quindi non si vede nemmeno qui.
 
@@ -137,7 +137,7 @@ npm run sync
 | `js/audio.js` | Effetti sonori sintetizzati |
 | `js/ddragon.js`, `assets/` | Titoli e immagini, generati da `npm run sync` |
 | `js/mapicons.js`, `assets/minimap.webp`, `assets/map11.webp` | Icone della minimappa e mappa vuota, generate da `node tools/sync-map.mjs` |
-| `AUDIT.md` | Richiesta di revisione da dare a un altro agente |
+| `AUDIT.md` | Richiesta di audit, prova in personalizzata e monitoraggio, da dare a un altro agente |
 | `tests/` | Test delle regole (`npm test`) |
 
 ## Quando esce un campione nuovo

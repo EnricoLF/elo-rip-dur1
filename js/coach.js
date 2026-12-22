@@ -113,14 +113,15 @@
     for (const s of [us, them]) s.inhibs = [...s.open.values()].filter((t) => time - t < 300).length;
 
     // I tempi valgono solo per la mappa e la modalita' normali.
-    const classic = raw.gameData?.gameMode === "CLASSIC" && (raw.gameData?.mapNumber ?? 11) === 11;
+    const rift = (raw.gameData?.mapNumber ?? 11) === 11 && raw.gameData?.gameMode !== "ARAM";
+    const classic = rift && raw.gameData?.gameMode === "CLASSIC";
     const soul = us.dragons >= 4 || them.dragons >= 4;
     const next = classic ? {
       dragon: lastDragon < 0 ? 300 : lastDragon + (soul ? 360 : 300),
       baron: lastBaron < 0 ? 1200 : lastBaron + 360,
     } : null;
     const me = meRaw ? { ...us.players.find((p) => p.raw === meRaw), gold: Math.floor(raw.activePlayer?.currentGold || 0) } : null;
-    return { time, us, them, me, classic, soul, next, result, hunter, spot, blue: ourTeam === "ORDER" };
+    return { time, us, them, me, rift, classic, soul, next, result, hunter, spot, blue: ourTeam === "ORDER" };
   }
 
   /* ---------- dove si e' visto il loro jungler ---------- */

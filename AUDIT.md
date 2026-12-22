@@ -1,22 +1,28 @@
-# Richiesta di audit: Elo Rip Dur1
+# Richiesta di audit e piano di prova: Elo Rip Dur1
 
 Testo da dare così com'è a un altro agente.
 
 ---
 
-Sei un revisore indipendente, con esperienza in sicurezza web, statistica applicata e interfacce. Devi fare l'audit di un'app per League of Legends usata da una squadra di cinque amici. Non l'hai scritta tu: tratta ogni affermazione qui sotto, nel README e nei commenti come **da verificare**, non come vera.
+Sei un revisore indipendente, con esperienza in sicurezza web, statistica applicata e interfacce. Lavori su un'app per League of Legends usata da una squadra di cinque amici. Non l'hai scritta tu: tratta ogni affermazione qui sotto, nel README e nei commenti come **da verificare**, non come vera.
+
+L'obiettivo è portarla pronta alla prima prova in una **partita personalizzata**, osservarla mentre gira e migliorarla con quello che si impara. Il lavoro ha tre parti:
+
+- **A. Audit**: trovare cosa non va, con le prove.
+- **B. Prova in personalizzata**: dire se si può fare e scrivere il copione da seguire.
+- **C. Monitoraggio**: decidere cosa registrare e come trasformarlo in miglioramenti.
 
 ## Cosa esaminare
 
 - Repository pubblico: `https://github.com/EnricoLF/elo-rip-dur1`, branch `claude/busy-brown-i05kr2`, ultimo commit. Il branch `main` è vuoto o quasi: non guardare quello.
 - Scrivi all'inizio del rapporto il commit che hai esaminato.
-- **Sola lettura**: niente modifiche, commit, issue o pull request. Le correzioni proponile nel rapporto.
+- **Prima il rapporto, in sola lettura**: niente modifiche, commit, issue o pull request. Le correzioni si fanno dopo, solo quando te lo chiedo, su un branch separato e con un test per ognuna.
 - Non collegarti a un client di League of Legends vero, non usare account Riot e non aggirare Vanguard. Per il client c'è un sostituto finto nei test.
 
 ## Come avviarla
 
 - Nessuna dipendenza npm e nessuna compilazione. Serve Node.js 20 o più recente.
-- `npm test`: test delle regole, senza browser. Dovrebbero essere 51.
+- `npm test`: test delle regole, senza browser. Dovrebbero essere 52.
 - `npm run live -- --no-open`: programma locale su `http://127.0.0.1:4321`. Senza client l'app funziona comunque; **Guarda una partita finta** mostra draft e partita.
 - `tests/fake-client.js` simula client e partita: con `serve` e `watch` di `companion/server.mjs` si prova tutto il percorso.
 - Aprire `index.html` da file deve bastare per tutto, tranne il collegamento al client.
@@ -65,7 +71,7 @@ Sito statico in italiano, JavaScript senza librerie, più un piccolo programma l
 - La password del client non arriva mai alla pagina.
 - Le immagini dello schermo non escono dal browser.
 
-## Cosa controllare
+## A. Audit: cosa controllare
 
 1. **Correttezza.** Regole di estrazione (uniformità, vincoli in conflitto, pool vuoti), draft con ordine e formati diversi, scambi, remake, riconnessioni, modalità diverse dalla Landa, squadra rossa, partita già iniziata, nomi duplicati o mancanti, campioni con forme o nomi interni particolari.
 2. **Sicurezza.** Controllo dell'host e DNS rebinding, percorsi dei file, altri siti o programmi che leggono `/live`, uso di `rejectUnauthorized: false`, lockfile, inserimento di nomi dei giocatori nella pagina, dati salvati alterati, download verificato in `Avvia.bat`, percorsi con spazi o caratteri speciali.
@@ -75,6 +81,39 @@ Sito statico in italiano, JavaScript senza librerie, più un piccolo programma l
 6. **Regole di Riot.** Cerca le regole ufficiali aggiornate e citale con il link e la data. Classifica ogni funzione come consentita, incerta o vietata: lettura della draft, consigli su scelte e ban, consigli in partita, valore degli obiettivi, jungler, minimappa, voce. Verifica che README e interfaccia descrivano il rischio in modo onesto. Se una fonte non è raggiungibile, scrivilo.
 7. **Interfaccia.** Telefono e computer, tastiera, lettore di schermo, contrasto, movimento ridotto, testi italiani, stati vuoti e di errore, chiarezza per chi non conosce il progetto.
 8. **Qualità.** Doppioni, codice morto, funzioni fragili, prestazioni, test che non dimostrano quello che dichiarano, parti senza test, differenze tra README e codice.
+
+## B. Prova in partita personalizzata
+
+Situazione di partenza, verificata solo con dati finti:
+
+- In personalizzata il gioco può non indicare i ruoli: l'app li deduce dai campioni. Contro i bot il "jungler" può quindi essere sbagliato, e con pochi bot può non esserci.
+- La minimappa si può usare su tutta la Landa, anche nello Strumento di allenamento e con un solo bot; il menu **Cerca** sceglie chi seguire. I tempi di drago e Barone compaiono solo nella modalità classica.
+- Le probabilità di vittoria vengono da classificate tra giocatori forti: contro i bot non significano niente.
+- Se nella personalizzata ci sono almeno tre dei campioni estratti o scelti, a fine partita il risultato finisce nel registro vero.
+- La personalizzata non azzera il rischio per l'account: Vanguard è attivo anche lì.
+
+Cosa devi produrre:
+
+1. **Via libera o no**, separato per l'app senza minimappa e per la minimappa. Elenca solo i problemi che bloccano la prova.
+2. **Controlli prima di iniziare**, al massimo dieci: PC, browser, schermo senza bordi, voce, seconda finestra, cosa fare se qualcosa non parte.
+3. **Copione** da circa 30 minuti in tre passaggi: da solo nello Strumento di allenamento, da solo contro cinque bot, poi in cinque contro bot o altri amici. Per ogni passo: cosa fare, cosa deve succedere, come capire se è fallito. Deve provocare apposta i casi difficili: jungler che entra ed esce dalla nebbia, icone sovrapposte, ping, morte e ritorno in base, alt-tab, client chiuso e riaperto, squadra blu e rossa, minimappa piccola e grande.
+4. **Soglie per dire "funziona"**. Parti da queste, che sono una mia proposta, e correggile motivando:
+   - avviso entro 1 secondo in almeno 8 apparizioni su 10 tra quelle che durano più di 2 secondi;
+   - al massimo un falso allarme ogni 30 minuti;
+   - posto annunciato giusto in almeno 9 casi su 10;
+   - nessun blocco della pagina e nessun calo di FPS che si noti giocando;
+   - nessun consiglio che chi gioca giudichi dannoso.
+5. **Quando fermarsi**: i segnali per cui si spegne subito tutto.
+
+## C. Monitoraggio e miglioramenti
+
+Oggi l'app **non registra niente** di quello che vede o dice: dopo una partita resta solo il risultato. Progetta un registro di sessione, senza costruirlo:
+
+1. **Cosa salvare**: ora di gioco, consigli mostrati e letti, avvistamenti con posto e punteggio, minimappa trovata o persa, tempo di ogni lettura, errori, collegamento perso, probabilità stimata nel tempo, oggetti consigliati e comprati. Per ogni voce spiega a quale domanda risponde; togli quelle che non servono.
+2. **Privacy**: solo sul PC di chi gioca, esportabile con un gesto, senza nomi dei giocatori. Le immagini della minimappa solo se chi gioca lo chiede.
+3. **Verità di confronto**: come sapere se un avviso era giusto o mancato, per esempio con un video della partita e un modo rapido per segnare gli errori. Indica quante apparizioni servono perché le percentuali abbiano senso.
+4. **Voto di chi gioca**: tre o quattro domande a fine partita, e un modo per segnare un consiglio come utile, inutile o sbagliato senza distrarsi.
+5. **Ciclo di miglioramento**: come passare dai dati a una modifica, come verificare che non peggiori altro, e come evitare di regolare le soglie sulle stesse partite usate per giudicarle.
 
 ## Limiti già noti
 
@@ -91,13 +130,15 @@ Non riportarli come scoperte, ma dicci se sono più gravi di come li descriviamo
 
 ## Come rispondere
 
-In italiano, in quest'ordine:
+In italiano, chiaro anche per chi non programma, in quest'ordine:
 
 1. **Giudizio in cinque righe**: si può usare così? Quali sono i tre problemi principali?
 2. **Problemi**, dal più grave. Per ognuno: gravità (critica, alta, media, bassa), file e riga, come riprodurlo, effetto per chi gioca, correzione proposta, e se è **confermato** (l'hai riprodotto) o **sospetto**.
 3. **Affermazioni verificate**: tabella con vera, falsa o non verificabile, e con quale prova.
 4. **Regole di Riot**: tabella per funzione, con fonte.
-5. **Cosa non hai controllato** e perché.
-6. **Prossimi passi**: al massimo dieci, in ordine di utilità rispetto alla fatica.
+5. **Prova in personalizzata**: via libera, controlli, copione e soglie, su una pagina da tenere aperta mentre si gioca.
+6. **Monitoraggio**: tabella delle voci da registrare, poi il ciclo di miglioramento.
+7. **Cosa non hai controllato** e perché.
+8. **Prossimi passi**: al massimo dieci, in ordine di utilità rispetto alla fatica, divisi tra "prima della personalizzata" e "dopo".
 
 Preferisci pochi problemi dimostrati a molti ipotetici. Se una parte è fatta bene, basta una riga.
