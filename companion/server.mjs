@@ -3,10 +3,10 @@
  *
  *   node companion/server.mjs [--porta 4321] [--lol "D:\Riot Games\League of Legends"] [--no-open]
  *
- * Fa due cose soltanto: serve l'app su http://127.0.0.1:4321 e le passa quello
- * che legge dal client e dalla partita in corso. Legge e basta: non accetta
- * partite, non sceglie campioni, non tocca la memoria del gioco e non manda
- * niente fuori da questo computer.
+ * Serve l'app su http://127.0.0.1:4321 e le passa quello che legge dal client e
+ * dalla partita in corso. Legge e basta: non accetta partite, non sceglie
+ * campioni, non tocca la memoria del gioco e non manda niente fuori da questo
+ * computer. Se glielo si chiede, apre il riquadro sopra il gioco (overlay.mjs).
  */
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -14,6 +14,7 @@ import http from "node:http";
 import https from "node:https";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { overlay } from "./overlay.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -169,22 +170,45 @@ export function watch({ lockfiles, gamePort = 2999, onChange, log = () => {} }) 
 const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".webp": "image/webp" };
 const PUBLIC = /^(index\.html|(css|js|assets)[\\/].+)$/;
 
-export function serve({ port, tries = 10 }) {
+// Quello che la pagina manda, solo in JSON e mai troppo lungo.
+async function posted(req, max = 20000) {
+  let text = "";
+  for await (const d of req.setEncoding("utf8")) { text += d; if (text.length > max) throw new Error("troppo lungo"); }
+  return JSON.parse(text);
+}
+
+export function serve({ port, tries = 10, over = overlay() }) {
   const pages = new Set();
   let state = JSON.stringify({ client: false, phase: "None", select: null, game: null });
   const server = http.createServer(async (req, res) => {
     // Solo questo PC, chiamato per nome: un sito esterno non puo' fingersi noi.
     const { port: mine } = server.address();
     if (![`127.0.0.1:${mine}`, `localhost:${mine}`].includes(req.headers.host)) { res.writeHead(403).end(); return; }
+    if (req.method === "POST" && req.url === "/overlay") {
+      // Un altro sito aperto nel browser puo' mandare richieste qui, ma non puo'
+      // togliere il suo indirizzo da Origin: si accetta solo la nostra pagina.
+      if (req.headers.origin !== `http://${req.headers.host}` || !/^application\/json\b/.test(req.headers["content-type"] || "")) { res.writeHead(403).end(); return; }
+      try {
+        const ask = await posted(req);
+        if (ask.on === true) over.start(mine);
+        else if (ask.on === false) over.stop();
+        if (ask.blocks) over.show(ask.blocks);
+      } catch { res.writeHead(400).end(); return; }
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ can: over.can, state: over.state }));
+      return;
+    }
     if (req.method !== "GET") { res.writeHead(405).end(); return; }
     let path;
     try { path = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { res.writeHead(400).end(); return; }
     if (path === "/live/hello") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end('{"app":"elo-rip-dur1"}'); return; }
+    if (path === "/overlay") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ can: over.can, state: over.state })); return; }
+    if (path === "/overlay/feed") { over.feed(res); return; }
     if (path === "/live") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
       res.write(`retry: 2000\ndata: ${state}\n\n`);
       pages.add(res);
-      req.on("close", () => pages.delete(res));
+      // Senza la pagina i consigli non si aggiornano piu': meglio niente che vecchi.
+      req.on("close", () => { pages.delete(res); if (!pages.size) over.show([]); });
       return;
     }
     const file = normalize(path === "/" ? "index.html" : path.slice(1));
@@ -202,7 +226,7 @@ export function serve({ port, tries = 10 }) {
   return listen(port, tries).then(() => ({
     url: `http://127.0.0.1:${server.address().port}/`,
     push(text) { state = text; for (const p of pages) p.write(`data: ${text}\n\n`); },
-    close() { clearInterval(beat); for (const p of pages) p.end(); server.close(); server.closeAllConnections?.(); },
+    close() { clearInterval(beat); over.stop(); for (const p of pages) p.end(); server.close(); server.closeAllConnections?.(); },
   }));
 }
 
@@ -215,7 +239,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : ""; };
   const log = (text) => console.log(`${new Date().toLocaleTimeString("it-IT")}  ${text}`);
   const lockfiles = await lockfilePaths({ lol: arg("--lol") || process.env.LOL_PATH || "" });
-  const page = await serve({ port: +arg("--porta") || 4321 });
+  const page = await serve({ port: +arg("--porta") || 4321, over: overlay({ log }) });
   console.log(`\n  Elo Rip Dur1 è aperto su ${page.url}\n  Lascia questa finestra aperta mentre giocate. Per chiudere: Ctrl+C.\n`);
   log("Aspetto il client di League of Legends.");
   watch({ lockfiles, log, onChange: page.push });

@@ -11,6 +11,7 @@
   const SHOP = window.EloShop;
   const EYE = window.EloSight;
   const L = window.EloBoard;
+  const OVER = window.EloOverlay;
   const likes = window.EloAdvisor.likes(window.EloStats);
 
   let linked = false;
@@ -140,6 +141,7 @@
         g.result ? "" : jungle ? tracker(jungle) : g.rift && EYE?.can && linked && !demo ? el("div", { className: "tracker" }, el("h3", { textContent: "Minimappa" }), EYE.panel) : "",
         draft ? el("p", { className: "fine", textContent: `La draft dava ${Math.round(draft.p * 100)}%. Danni fisici: voi ${Math.round(us.phys * 100)}%, loro ${Math.round(them.phys * 100)}%.` }) : "")));
     if (!g.result && first) speak(first);
+    if (!demo) inGame(OVER.blocks({ g, tips, shop: g.me && buys.get(g.me.id), jungler: jungle && { name: jungle.p.name, text: whereabouts(jungle), seen: !!jungle.spot?.eye && !!EYE.now() } }));
   }
 
   // Il prossimo acquisto di ognuno. Per chi guarda, anche cosa ci sta con l'oro che ha.
@@ -177,13 +179,18 @@
     return mark && mark.t > t ? mark : { zone: last.spot.zone, say: last.spot.say, t, eye: true, how: "sulla minimappa" };
   }
 
-  // Dove si e' visto il loro jungler, e tre bottoni per segnarlo al volo.
-  function tracker({ p, spot, ago, odds, place }) {
-    const pct = (v) => Math.round(v * 100) + "%";
-    const text = p.dead ? `A terra per ${Math.round(p.back)} secondi.`
+  function whereabouts({ p, spot, ago, place }) {
+    return p.dead ? `A terra per ${Math.round(p.back)} secondi.`
       : !spot ? "Non ancora visto."
       : spot.eye ? (EYE.now() ? `Visibile adesso: ${spot.say}.` : `Visto ${ago < 60 ? `${Math.round(ago)} secondi` : K.mmss(ago)} fa: ${spot.say}.`)
       : `Visto in ${place} ${ago < 60 ? `${Math.round(ago)} secondi` : K.mmss(ago)} fa, ${spot.how}.`;
+  }
+
+  // Dove si e' visto il loro jungler, e tre bottoni per segnarlo al volo.
+  function tracker(jungle) {
+    const { p, spot, odds } = jungle;
+    const pct = (v) => Math.round(v * 100) + "%";
+    const text = whereabouts(jungle);
     const bar = odds && !p.dead ? el("p", { className: "zones" }, ...K.PLACE.map((n, i) => {
       const z = el("span", {}, el("b", { textContent: pct(odds[i]) }), n);
       if (odds[i] === Math.max(...odds)) z.className = "hot";
@@ -242,6 +249,46 @@
     talk([tip.title + ".", tip.options[0], tip.options[1] ? "Oppure: " + tip.options[1] : ""].join(" "));
   }
 
+  /* ---------- riquadro sopra il gioco ---------- */
+
+  // La finestra la apre companion/overlay.mjs; qui si decide se e cosa mostrare.
+  const KEEP = "elo-overlay";
+  let glass = { can: false, state: "off" };
+  let wanted = false;
+  let shown = "[]";
+  const NOTE = {
+    opening: "Apro il riquadro.",
+    on: "In partita tieni premuto Tab: i consigli compaiono a sinistra e spariscono quando lo lasci. Il gioco deve essere a schermo intero senza bordi. Riot non ha approvato quest'app: il rischio per l'account è di chi gioca.",
+    error: "Windows non ha aperto il riquadro. Il motivo è scritto nella finestra nera di Avvia.bat. Puoi riprovare con il bottone.",
+  };
+  async function ask(body) {
+    try {
+      const res = await fetch("/overlay", body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+      if (res.ok) glass = await res.json();
+    } catch { /* programma chiuso: se ne accorge gia' il collegamento */ }
+    if (glass.state === "error") wanted = false;
+    $("overlay").hidden = !glass.can;
+    $("overlay").setAttribute("aria-pressed", wanted);
+    $("overlay").textContent = wanted ? "In gioco con Tab: acceso" : "Mostra in gioco con Tab";
+    const note = wanted || glass.state === "error" ? NOTE[glass.state] || "" : "";
+    if ($("overlayNote").textContent !== note) $("overlayNote").textContent = note;
+    $("overlayNote").hidden = !note;
+    if (glass.state === "opening") setTimeout(ask, 1000);
+  }
+  function wantOverlay(on) {
+    wanted = on;
+    shown = "[]";
+    try { localStorage.setItem(KEEP, on ? "1" : ""); } catch { /* vale per questa volta */ }
+    ask({ on }).then(() => { if (state?.game) render(); });
+  }
+  function inGame(blocks) {
+    const text = JSON.stringify(blocks);
+    if (!wanted || text === shown) return;
+    shown = text;
+    ask({ blocks });
+  }
+  $("overlay").onclick = () => wantOverlay(!wanted);
+
   /* ---------- pannello ---------- */
 
   function title(head, line, clock = "") {
@@ -266,6 +313,7 @@
     renderLink();
     if (!s?.select) window.EloSerious.feed(null);
     if (!s?.game) EYE?.game(null);
+    if (!state?.game) inGame([]);
     if (!show) return;
     if (s.select) { over = false; ended = ""; if (serious()) followDraft(s.select); else renderSelect(s.select); } else if (s.game) renderGame(s.game);
     else if (!over) { title("Partita in caricamento", "I consigli partono appena il gioco risponde."); $("liveBody").replaceChildren(); }
@@ -327,9 +375,14 @@
     if (hello.app !== "elo-rip-dur1") return;
     linked = true;
     renderLink();
+    await ask();
+    let before = "";
+    try { before = localStorage.getItem(KEEP); } catch { /* si parte spenti */ }
+    wanted = glass.can && !!before;
     const feed = new EventSource("/live");
     feed.onmessage = (e) => { state = JSON.parse(e.data); if (!demo) render(); else renderLink(); };
-    feed.onopen = () => { linked = true; renderLink(); };
+    // Anche dopo che il programma e' stato chiuso e riaperto.
+    feed.onopen = () => { linked = true; renderLink(); if (wanted) wantOverlay(true); };
     feed.onerror = () => { $("linkState").textContent = "Il programma si è chiuso: riapri Avvia.bat e mi ricollego da solo."; };
   }
   link().catch(() => { /* pagina aperta senza il programma: resta la guida */ });

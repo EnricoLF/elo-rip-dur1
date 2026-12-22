@@ -54,7 +54,18 @@ Su Mac, o se Node.js c'è già: `npm run live`. Se il gioco è in una cartella i
 - **Selezione, sul serio**: vedi sopra. Quando tocca a voi, le scelte migliori si possono anche sentire a voce.
 - **Partita**: probabilità di vincere da quella situazione, cosa conviene fare adesso e quanto vale ogni obiettivo, prossimo acquisto di ognuno con l'oro che manca, minion rispetto al solito, dove si è visto il jungler nemico. **Leggi ad alta voce** legge i consigli importanti. A fine partita il risultato si segna da solo.
 
-Per vedere tutto senza il client c'è **Guarda una partita finta**.
+### Sopra il gioco, con Tab
+
+Il bottone **Mostra in gioco con Tab** apre un riquadro sopra il gioco. Si vede solo mentre tieni premuto Tab, a sinistra del tabellone: i due consigli più importanti, il prossimo acquisto, la differenza di oro e il jungler nemico. La scelta resta salvata: dalla partita dopo parte da solo.
+
+- Solo Windows, con l'app aperta da `Avvia.bat`, la pagina aperta e il gioco **a schermo intero senza bordi**.
+- I clic passano attraverso e il gioco non perde mai il fuoco. Con Alt+Tab, o fuori dalla partita, non compare.
+- La differenza di oro è una stima dal prezzo degli oggetti sul tabellone, perché il gioco dice alle app solo l'oro in tasca di chi gioca.
+- È una finestra di Windows separata: non entra nel processo del gioco, non ne legge la memoria e non preme tasti. Dei tasti guarda solo Tab e Alt. La compila al momento PowerShell da `companion/Overlay.cs`, senza scaricare niente. Se l'antivirus la blocca, il resto dell'app funziona lo stesso.
+
+**Il rischio.** Riot scrive agli sviluppatori che le [sovrapposizioni basate sulle sue API](https://www.riotgames.com/en/DevRel/vanguard-faq) dovrebbero continuare a funzionare, ma non garantisce niente e non pubblica una lista di app ammesse. Chiede anche di registrare le app come questa sul suo [portale](https://developer.riotgames.com). Una finestra trasparente ai clic sopra il gioco è anche il modo in cui lavorano alcuni programmi vietati: non ci risultano punizioni per riquadri come questo, ma non possiamo escluderle.
+
+Per vedere tutto il resto senza il client c'è **Guarda una partita finta**.
 
 ### Regole di Riot
 
@@ -132,8 +143,10 @@ npm run sync
 | `js/serious.js` | La draft della modalità seria |
 | `js/plan.js`, `js/live.js` | Sezioni "Come giocarla" e "Dal vivo" |
 | `js/eye.js`, `js/eye-worker.js`, `js/sight.js` | Lettura della minimappa: riconoscimento, lavoro in disparte, pannello |
+| `js/overlay.js` | Cosa scrivere nel riquadro sopra il gioco |
 | `js/demo.js` | La partita finta |
 | `companion/server.mjs`, `Avvia.bat` | Il programma che si collega al client |
+| `companion/overlay.mjs`, `companion/overlay.ps1`, `companion/Overlay.cs` | Il riquadro sopra il gioco, solo per Windows |
 | `js/audio.js` | Effetti sonori sintetizzati |
 | `js/ddragon.js`, `assets/` | Titoli e immagini, generati da `npm run sync` |
 | `js/mapicons.js`, `assets/minimap.webp`, `assets/map11.webp` | Icone della minimappa e mappa vuota, generate da `node tools/sync-map.mjs` |

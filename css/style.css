@@ -381,7 +381,8 @@ footer p { max-width: 1166px; margin: 0 auto 6px; }
 .livetools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 #liveClock:empty { display: none; }
 #liveClock { font: 700 34px/1 var(--cond); font-variant-numeric: tabular-nums; color: var(--gold-2); }
-#voice[aria-pressed=true] { background: var(--cyan); border-color: var(--ice); color: var(--black); }
+#overlayNote { margin: -8px 0 20px; }
+#voice[aria-pressed=true], #overlay[aria-pressed=true] { background: var(--cyan); border-color: var(--ice); color: var(--black); }
 .tag { width: max-content; margin-bottom: 10px; padding: 3px 12px; background: var(--gold-2); color: var(--black); font-weight: 600; }
 .draft { display: grid; grid-template-columns: 1fr 1fr; gap: 28px clamp(24px, 5vw, 72px); }
 .seats { display: grid; gap: 8px; margin-bottom: 16px; }

@@ -59,9 +59,11 @@
         <div class="livetools">
           <span id="liveClock"></span>
           <button type="button" class="ghost" id="voice" aria-pressed="false">Leggi ad alta voce</button>
+          <button type="button" class="ghost" id="overlay" aria-pressed="false" hidden>Mostra in gioco con Tab</button>
           <button type="button" class="ghost" id="stopDemo" hidden>Chiudi la prova</button>
         </div>
       </div>
+      <p class="fine" id="overlayNote" role="status" hidden></p>
       <div id="liveBody"></div>
     </div>
   </section>
@@ -177,7 +179,7 @@
       </div>
       <div>
         <ol class="steps" id="howto">
-          <li><a href="https://github.com/EnricoLF/elo-rip-dur1/archive/refs/heads/claude/busy-brown-i05kr2.zip" target="_blank" rel="noopener">Scarica lo zip</a> sul PC Windows di chi gioca e scompattalo.</li>
+          <li><a href="https://github.com/EnricoLF/elo-rip-dur1/archive/refs/heads/claude/exciting-allen-o2jh68.zip" target="_blank" rel="noopener">Scarica lo zip</a> sul PC Windows di chi gioca e scompattalo.</li>
           <li>Fai doppio clic su <b>Avvia.bat</b> e lascia aperta la finestra nera.</li>
           <li>Si apre questa stessa pagina: da lì in poi si collega da sola a ogni partita.</li>
         </ol>
@@ -265,6 +267,7 @@
 <script src="js/plan.js"></script>
 <script src="js/serious.js"></script>
 <script src="js/sight.js"></script>
+<script src="js/overlay.js"></script>
 <script src="js/live.js"></script>
 </body>
 </html>
