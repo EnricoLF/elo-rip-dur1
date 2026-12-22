@@ -36,6 +36,39 @@ test("le difese seguono i danni di chi si ha davanti", () => {
   assert.match(path(AD).boots.why.join(), /danni è fisico/);
 });
 
+test("l'avversario di corsia e gli altri nemici cambiano gli acquisti", () => {
+  const mix = (top, support = "Leona") => foes(top, "LeeSin", "Ahri", "Caitlyn", support);
+  const path = (id, role, f) => S.path({ id, role, foes: f });
+  // Stessa squadra, cambia solo chi si ha davanti.
+  const [teemo, fiora] = ["Teemo", "Fiora"].map((x) => path("Darius", "top", mix(x)));
+  assert.notEqual(teemo.start.id, fiora.start.id);
+  assert.match(teemo.start.why[0], /^contro Teemo lo prende il \d+%, di solito il \d+%$/);
+  const share = (id, role, f, item) => { const r = S.next({ id, role, items: [], minute: 8, foes: f }); return [...r.next, ...r.after].find((x) => x.id === item)?.share || 0; };
+  const swap = (x) => foes("Darius", "LeeSin", x, "Caitlyn", "Leona");
+  const zed = S.path({ id: "Ahri", role: "mid", foes: swap("Zed") });
+  assert.ok(zed.steps.some((s) => s.id === 3157), "Zhonya contro Zed");
+  assert.ok(share("Darius", "top", mix("Fiora"), 3047) > share("Darius", "top", mix("Teemo"), 3047));
+  // Se in quel matchup sale un oggetto diverso da quello consigliato, lo si dice.
+  const second = S.next({ id: "Ahri", role: "mid", items: [6655, 3158], minute: 16, foes: swap("Zed") }).next[0];
+  assert.ok(second.id === 3157 || /^contro Zed sale .+: \d+% invece di \d+%$/.test(second.shift), second.shift);
+  // Un campione che nella tabella non c'e' non rompe niente.
+  assert.ok(S.path({ id: "Darius", role: "top", foes: [{ id: "Nuovo", role: "top" }] }).steps.length);
+});
+
+test("si consiglia solo cio' che i forti comprano davvero contro quei nemici", () => {
+  const M = require("../js/matchups.js");
+  for (const c of CHAMPIONS) for (const role of c.main) for (const f of [AP, AD]) {
+    const r = S.next({ id: c.id, role, items: [], minute: 9, foes: f })?.next[0];
+    if (!r) continue;
+    assert.ok(r.odds >= M.meta.rare, `${c.id} ${role} ${r.name} ${r.odds}`);
+    assert.ok(r.why.length <= 3 && r.versus <= 1 && r.usual <= 1);
+    if (/come al solito/.test(r.shift)) assert.ok(Math.abs(r.versus - r.usual) < 0.05);
+  }
+  assert.equal(M.champs.length, new Set(M.champs).size);
+  for (const t of Object.values(M.items)) for (const rows of Object.values(t)) for (const x of rows) assert.ok(x === "" || x.length === M.champs.length);
+  assert.ok(M.meta.test.matchup.gain > M.meta.test.usual.gain);
+});
+
 test("chi e' piu' avanti con gli oggetti pesa di piu' nei danni", () => {
   const mix = foes("Darius", "LeeSin", "Ahri", "Caitlyn", "Leona");
   const rich = mix.map((f) => ({ ...f, items: f.id === "Ahri" ? [3089, 3157] : [1055] }));

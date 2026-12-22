@@ -52,7 +52,9 @@ Su Mac, o se Node.js c'è già: `npm run live`. Se il gioco è in una cartella i
 
 - **Selezione, per trollare**: chi ha già preso il campione estratto e chi no. Se è bannato o preso, **Estrai un altro** lo sostituisce senza spendere rilanci.
 - **Selezione, sul serio**: vedi sopra. Quando tocca a voi, le scelte migliori si possono anche sentire a voce.
-- **Partita**: probabilità di vincere da quella situazione, cosa conviene fare adesso e quanto vale ogni obiettivo, prossimo acquisto di ognuno con l'oro che manca, minion rispetto al solito, dove si è visto il jungler nemico. **Leggi ad alta voce** legge i consigli importanti. A fine partita il risultato si segna da solo.
+- **Partita**: probabilità di vincere da quella situazione, cosa conviene fare adesso e quanto vale ogni obiettivo, il tuo prossimo acquisto con l'oro che manca e il perché contro quell'avversario, cosa comprano gli altri, minion rispetto al solito, dove si è visto il jungler nemico. Il pannello sale in cima alla pagina e sta in una schermata: basta un alt-tab. Il consiglio principale si legge anche nel titolo della scheda. **Leggi ad alta voce** legge i consigli importanti. A fine partita il risultato si segna da solo.
+
+Dentro il gioco non compare niente: i consigli stanno nella pagina aperta da `Avvia.bat`. L'etichetta accanto al titolo dice a che punto è il collegamento: **Non collegato al gioco** vuol dire che la pagina non è quella di `Avvia.bat`, **Aspetto il client di LoL** che il client è chiuso, **In partita** che sta leggendo.
 
 Per vedere tutto senza il client c'è **Guarda una partita finta**.
 
@@ -89,12 +91,13 @@ Ogni modello è stato costruito sulle partite più vecchie e provato su quelle s
 | Stima della draft (`js/stats.js`, `js/odds.js`) | Regressione con pesi per campione e ruolo, corsie, coppie, ruoli incrociati, equilibrio dei danni e oro al 15', corretta per chi ha poche partite. 223.513 partite | Su 33.527 partite indovina il 54,1%. Quando dice 56% si vince il 56%, quando dice 40,5% si vince il 39,6% |
 | Probabilità in partita (`js/board.js`) | Uccisioni, torri, draghi, livelli, minion, anima, Barone e inibitori, con pesi che cambiano nel tempo | Indovina il 72% (66% tra il 5' e il 10', 79% tra il 20' e il 30') |
 | Valore degli obiettivi (`js/board.js`) | Quanto va meglio del previsto chi lo prende, nelle partite ancora aperte | Drago 9 punti, Barone 18, inibitore 23 |
-| Oggetti, minion, jungler (`js/builds.js`, `js/shop.js`) | Ogni acquisto è confrontato con le probabilità che la squadra aveva già in quel minuto, a parità di campione, ruolo e momento, e corretto per i nemici davanti. 35 milioni di acquisti in 223.523 partite | Nel 20% di partite più recenti, chi ha comprato l'oggetto che l'app avrebbe messo in cima è andato meglio di 1 punto (±0,2) di chi ha preso altro. La soglia di scelta è stata ritoccata guardando in parte le stesse partite: il guadagno vero può essere un po' più basso |
+| Oggetti, minion, jungler (`js/builds.js`, `js/shop.js`) | Ogni acquisto è confrontato con le probabilità che la squadra aveva già in quel minuto, a parità di campione, ruolo e momento, e corretto per il tipo di squadra nemica. 35 milioni di acquisti in 223.523 partite | Da soli, senza guardare il matchup: chi compra il consigliato va meglio di 0,5 punti (±0,08) |
+| Oggetti nel matchup (`js/matchups.js`) | Per ogni oggetto, quanto lo si compra in più o in meno e quanto rende contro quell'avversario di corsia e contro ognuno degli altri quattro. Con poche partite l'effetto è tirato verso zero | Nel 20% di partite più recenti, a parità di campione e di avversario: 0,76 punti (±0,08). Su una finestra precedente il miglioramento era più piccolo, da 0,39 a 0,51 |
 
 Cosa aspettarsi davvero:
 
 - **La draft decide poco.** Tra giocatori dello stesso livello quasi tutte le partite partono tra il 44% e il 55%. Chi promette di più da una draft sta esagerando.
-- **Un oggetto giusto vale circa un punto**, a parità di partita: le percentuali grezze che si vedono in giro sono gonfiate, perché chi è già avanti compra prima. Contano di più il tipo di danni che avete contro e non restare indietro con l'oro.
+- **Un oggetto giusto vale meno di un punto**, a parità di partita: le percentuali grezze che si vedono in giro sono gonfiate, perché chi è già avanti compra prima. Contano di più il tipo di danni che avete contro e non restare indietro con l'oro.
 - I numeri vengono da giocatori forti in coda singola e da patch un po' più vecchie di quella attuale. Nelle prove invecchiano piano, ma un campione appena cambiato può essere fuori posto.
 
 Per rifarli da zero servono Python con numpy e msgspec, Node.js e i 16,5 GB dell'archivio:
@@ -107,6 +110,7 @@ python3 -I tools/stats/tables.py TAB --z TAB/z.csv
 zcat matches.jsonl.gz | python3 -I tools/stats/story.py STORIA 3 item.json
 node tools/stats/profile.mjs > profili.json
 python3 -I tools/stats/builds.py STORIA item.json profili.json
+python3 -I tools/stats/matchups.py STORIA item.json profili.json
 npm run sync
 ```
 
@@ -127,7 +131,7 @@ npm run sync
 | `js/odds.js`, `js/advisor.js` | Stima di vittoria; scelte e ban consigliati |
 | `js/shop.js` | Oggetti, spesa con l'oro che si ha, ritmo dei minion |
 | `js/coach.js` | Lettura di una partita in corso, jungler avvistato e consigli |
-| `js/stats.js`, `js/board.js`, `js/damage.js`, `js/builds.js` | I numeri, generati da `tools/stats/` |
+| `js/stats.js`, `js/board.js`, `js/damage.js`, `js/builds.js`, `js/matchups.js` | I numeri, generati da `tools/stats/` |
 | `js/app.js` | Interfaccia e animazioni |
 | `js/serious.js` | La draft della modalità seria |
 | `js/plan.js`, `js/live.js` | Sezioni "Come giocarla" e "Dal vivo" |

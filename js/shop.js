@@ -2,13 +2,16 @@
  * Cosa comprare, dalle partite vere (js/builds.js). Niente DOM.
  *
  * Per ogni campione, ruolo e punto della partita si parte dagli oggetti che i
- * giocatori forti scelgono davvero, si corregge per gli avversari che avete
- * davanti (danni fisici o magici, tank, cure, controlli) e tra quelli plausibili
- * si prende chi rende di piu' a parita' di partita.
+ * giocatori forti scelgono davvero. Poi si corregge per gli avversari:
+ *   - che squadra e' (danni fisici o magici, tank, cure, controlli);
+ *   - chi si ha davanti in corsia, e ognuno degli altri quattro (js/matchups.js).
+ * Tra gli oggetti plausibili si prende chi rende di piu' a parita' di partita.
  */
 (function (root) {
   const node = typeof module !== "undefined";
   const B = node ? require("./builds.js") : root.EloBuilds;
+  const M = node ? require("./matchups.js") : root.EloMatchups;
+  const { CHAMPIONS } = node ? require("./champions.js") : root.EloChampions;
   const { traitsOf } = node ? require("./traits.js") : root.EloTraits;
   const { damageOf } = node ? require("./comp.js") : root.EloComp;
 
@@ -53,7 +56,29 @@
       const v = n === "phys" ? s.phys : foes.length ? s[n] / part : B.ctx.mean[k];
       return foes.length ? Math.max(-2.5, Math.min(2.5, ((v - B.ctx.mean[k]) / B.ctx.sd[k]) * Math.sqrt(part))) : 0;
     });
-    return { ...s, z, known: foes.length };
+    return { ...s, z, known: foes.length, foes };
+  }
+
+  /* ---------- chi si ha davanti ---------- */
+
+  const NAME = new Map(CHAMPIONS.map((c) => [c.id, c.name]));
+  const AT = new Map(M.champs.map((id, i) => [id, i]));
+  // Un numero per carattere: 80 e' zero.
+  const read = (text, i, step) => (text && i >= 0 ? (text.charCodeAt(i) - 80) * step : 0);
+
+  /*
+   * Quanto un oggetto si compra in piu' (pull) e rende in piu' (gain, in punti)
+   * contro ognuno dei nemici. role: il ruolo di chi compra.
+   */
+  function against(id, role, foes, i, later) {
+    const key = i + (later ? "+" : "");
+    const t = M.items[role]?.[key];
+    return foes.map((f) => {
+      const n = AT.get(f.id) ?? -1;
+      const lane = f.role === role;
+      const pair = lane ? (M.pairs[role]?.[id]?.[f.id]?.[key] || 0) / 20 : 0;
+      return { id: f.id, lane, pull: (t ? read(t[lane ? 0 : 1], n, 0.05) : 0) + pair, gain: t ? read(t[lane ? 2 : 3], n, 0.1) : 0 };
+    });
   }
 
   /* ---------- la scelta ---------- */
@@ -74,30 +99,61 @@
     return { have, left: Math.max(0, cost(id) - have), missing };
   }
 
-  function rank(list, view, owned, later) {
+  function rank(list, view, owned, { id, role, later = false, start = false }) {
     const has = new Set(owned);
-    const rows = list.filter(([id]) => !has.has(id) && ![...(CLASH.get(id) || [])].some((x) => has.has(x)) && item(id)).map(([id, share, post]) => {
-      const fit = B.fit[id]?.[later ? 1 : 0] || B.fit[id]?.[later ? 0 : 1] || null;
+    const rows = list.filter(([id]) => !has.has(id) && ![...(CLASH.get(id) || [])].some((x) => has.has(x)) && item(id)).map(([i, share, post]) => {
+      const fit = B.fit[i]?.[later ? 1 : 0] || B.fit[i]?.[later ? 0 : 1] || null;
       const n = B.ctx.names.length;
       const pull = fit ? view.z.map((z, k) => z * fit[k]) : [];
       const gain = fit ? view.z.map((z, k) => (z * fit[n + k]) / 10) : [];
       const sum = (l) => l.reduce((a, b) => a + b, 0);
-      return { id, base: share / 100, odds: (share / 100) * Math.exp(sum(pull)), points: post / 10 + sum(gain), pull, gain, ...recipe(id, owned) };
+      const vs = against(id, role, view.foes, i, later);
+      const lane = vs.find((v) => v.lane) || null;
+      return { id: i, base: share / 100, odds: (share / 100) * Math.exp(sum(pull) + sum(vs.map((v) => v.pull))), points: post / 10 + sum(gain) + sum(vs.map((v) => v.gain)),
+        inLane: (share / 100) * Math.exp(lane?.pull || 0), lane, vs, pull, gain, ...recipe(i, owned) };
     });
     // Fuori dalla lista restano le scelte rare: contano nel totale.
     const rare = Math.max(0, 1 - list.reduce((s, [, share]) => s + share / 100, 0));
     const total = rows.reduce((s, r) => s + r.odds, 0) || 1;
-    for (const r of rows) { r.odds /= total; r.share = r.odds * (1 - rare); r.started = r.have / cost(r.id); }
+    const sum = (k) => rows.reduce((s, r) => s + r[k], 0) || 1;
+    const [solo, plain] = [sum("inLane"), sum("base")];
+    for (const r of rows) {
+      r.odds /= total; r.share = r.odds * (1 - rare); r.started = r.have / cost(r.id);
+      // Quanti lo prendono contro quell'avversario di corsia, e quanti di solito.
+      r.versus = (r.inLane / solo) * (1 - rare); r.usual = (r.base / plain) * (1 - rare);
+    }
     // Chi ha gia' in tasca quasi meta' di un oggetto lo finisce. Tra gli altri conta
-    // la resa, ma solo per quelli scelti davvero: almeno uno su cinque.
-    const tier = (r) => (r.started >= 0.4 ? 2 : r.odds >= 0.2 ? 1 : 0);
-    return rows.sort((a, b) => tier(b) - tier(a) || (tier(a) ? b.points - a.points : b.share - a.share));
+    // la resa, ma solo per quelli scelti davvero contro questi nemici. All'inizio
+    // della partita la resa non distingue gli oggetti: vale la scelta dei piu'.
+    const tier = (r) => (start ? 0 : r.started >= 0.4 ? 2 : r.odds >= M.meta.rare ? 1 : 0);
+    rows.sort((a, b) => tier(b) - tier(a) || (tier(a) ? b.points - a.points : b.share - a.share));
+    // L'alternativa e' quello che i forti prendono di piu', se non e' gia' il primo.
+    const [best, ...others] = rows;
+    others.sort((a, b) => b.share - a.share);
+    if (best && best.share < 0.25 && others[0]?.share > best.share * 1.4) best.few = item(others[0].id)[0];
+    if (best?.lane) best.shift = shift(rows, best);
+    return best ? [best, ...others] : [];
+  }
+
+  // Cosa cambia contro l'avversario di corsia, se non e' gia' il motivo del consiglio.
+  function shift(rows, best) {
+    const up = (r) => r.versus - r.usual;
+    const foe = NAME.get(best.lane.id) || best.lane.id;
+    const top = rows.reduce((a, b) => (up(b) > up(a) ? b : a));
+    if (up(top) >= 0.05) return top === best ? "" : `contro ${foe} sale ${item(top.id)[0]}: ${Math.round(top.versus * 100)}% invece di ${Math.round(top.usual * 100)}%`;
+    return rows.every((r) => Math.abs(up(r)) < 0.05) ? `contro ${foe} si compra come al solito` : "";
   }
 
   // Perche' proprio questo: solo i motivi che i dati sentono davvero.
   function why(r, view) {
     const out = [];
     const tags = item(r.id)[3];
+    const pct = (v) => Math.round(v * 100) + "%";
+    const name = (v) => NAME.get(v.id) || v.id;
+    // Prima il matchup: contro chi si e' in corsia, poi gli altri nemici.
+    if (r.lane && r.versus - r.usual >= 0.05 && r.lane.pull >= 0.1) out.push(`contro ${name(r.lane)} lo prende il ${pct(r.versus)}, di solito il ${pct(r.usual)}`);
+    const met = r.vs.filter((v) => !v.lane && v.pull >= 0.2).sort((a, b) => b.pull - a.pull).slice(0, 2);
+    if (met.length) out.push(`si compra di più contro ${met.map(name).join(" e ")}`);
     // Il motivo si dice se lo sentono i dati e se l'oggetto serve proprio a quello.
     const strong = (k, use) => ((r.pull[k] || 0) >= 0.2 || (r.gain[k] || 0) >= 0.3) && [...use].some((t) => tags.includes(t));
     if (strong(0, view.phys >= 0.5 ? "a" : "m")) out.push(view.phys >= 0.5 ? `${Math.round(view.phys * 100)}% dei loro danni è fisico` : `${Math.round(100 - view.phys * 100)}% dei loro danni è magico`);
@@ -106,7 +162,8 @@
     if (strong(3, "ahm") && view.z[3] > 0) out.push("vi saltano addosso");
     if (strong(4, "m") && view.z[4] > 0) out.push("hanno tanti controlli");
     if (r.started >= 0.4) out.push("è già iniziato");
-    return out;
+    else if (r.few) out.splice(2, 9, `rende più di ${r.few}, che è il più scelto`);
+    return out.slice(0, 3);
   }
 
   const table = (id, role) => {
@@ -130,7 +187,7 @@
     const shod = bag.some((i) => bootsIds.has(i));
     const key = String(Math.min(done, 3) + 1);
     const dress = (r) => ({ ...r, name: item(r.id)[0], total: cost(r.id), why: why(r, view) });
-    const pick = (k, later) => (t[k] ? rank(t[k][1], view, bag, later).slice(0, 2).map(dress) : []);
+    const pick = (k, later) => (t[k] ? rank(t[k][1], view, bag, { id, role, later }).slice(0, 2).map(dress) : []);
     const boots = !shod && t.b ? pick("b", false) : [];
     const main = done >= 5 + !shod ? [] : pick(key, done > 0).length ? pick(key, done > 0) : pick("3", true);
     // Prima quello che di solito si finisce prima.
@@ -196,12 +253,12 @@
     const view = threat(foes);
     const bag = [];
     const steps = ["1", "2", "3"].filter((k) => t[k]).map((k, i) => {
-      const [best, alt] = rank(t[k][1], view, bag, i > 0);
+      const [best, alt] = rank(t[k][1], view, bag, { id, role, later: i > 0 });
       if (!best) return null;
       bag.push(best.id);
-      return { id: best.id, name: item(best.id)[0], minute: t[k][0], share: best.share, why: why(best, view), alt: alt ? { id: alt.id, name: item(alt.id)[0] } : null };
+      return { id: best.id, name: item(best.id)[0], minute: t[k][0], share: best.share, why: why(best, view), alt: alt ? { id: alt.id, name: item(alt.id)[0], share: alt.share } : null };
     }).filter(Boolean);
-    const one = (k) => { const r = t[k] && rank(t[k][1], view, [], false)[0]; return r ? { id: r.id, name: item(r.id)[0], share: r.share, why: why(r, view) } : null; };
+    const one = (k) => { const r = t[k] && rank(t[k][1], view, [], { id, role, start: k === "s" })[0]; return r ? { id: r.id, name: item(r.id)[0], share: r.share, why: why(r, view) } : null; };
     return { start: one("s"), boots: one("b"), steps };
   }
 

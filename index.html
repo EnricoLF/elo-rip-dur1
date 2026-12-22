@@ -30,6 +30,7 @@
 
 <header class="bar">
   <h1>Elo Rip Dur1</h1>
+  <button type="button" class="linkchip" id="linkChip">Non collegato al gioco</button>
   <div class="controls only-troll">
     <fieldset class="seg" id="suspense">
       <legend>Suspense</legend>
@@ -57,6 +58,7 @@
           <p class="lead" id="liveLine"></p>
         </div>
         <div class="livetools">
+          <div class="odds" id="liveOdds" hidden></div>
           <span id="liveClock"></span>
           <button type="button" class="ghost" id="voice" aria-pressed="false">Leggi ad alta voce</button>
           <button type="button" class="ghost" id="stopDemo" hidden>Chiudi la prova</button>
@@ -257,6 +259,7 @@
 <script src="js/odds.js"></script>
 <script src="js/advisor.js"></script>
 <script src="js/builds.js"></script>
+<script src="js/matchups.js"></script>
 <script src="js/shop.js"></script>
 <script src="js/coach.js"></script>
 <script src="js/demo.js"></script>

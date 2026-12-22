@@ -22,7 +22,7 @@ L'obiettivo è portarla pronta alla prima prova in una **partita personalizzata*
 ## Come avviarla
 
 - Nessuna dipendenza npm e nessuna compilazione. Serve Node.js 20 o più recente.
-- `npm test`: test delle regole, senza browser. Dovrebbero essere 52.
+- `npm test`: test delle regole, senza browser. Dovrebbero essere 54.
 - `npm run live -- --no-open`: programma locale su `http://127.0.0.1:4321`. Senza client l'app funziona comunque; **Guarda una partita finta** mostra draft e partita.
 - `tests/fake-client.js` simula client e partita: con `serve` e `watch` di `companion/server.mjs` si prova tutto il percorso.
 - Aprire `index.html` da file deve bastare per tutto, tranne il collegamento al client.
@@ -34,7 +34,7 @@ Sito statico in italiano, JavaScript senza librerie, più un piccolo programma l
 1. **Per trollare.** Assegna i giocatori ai ruoli a caso, poi un campione a caso adatto al ruolo, con rullo animato, portali, suoni e tre livelli di suspense. Rilanci limitati, lucchetti, scambio dei soli giocatori, ruolo fisso, niente ripetizioni di campione o di ruolo, sfida della partita, pool modificabile, vittorie e sconfitte. Se un campione è bannato o preso nella draft vera, ne propone un altro.
 2. **Sul serio.** Legge la draft dal client mentre avviene (ban, scelte dichiarate e confermate, turno) e consiglia ban e scelte con la variazione stimata della probabilità di vittoria e i motivi. Si può compilare a mano. Tiene conto dei campioni che ognuno sa giocare e deduce i ruoli dei nemici.
 3. **Come giocarla**, in entrambe: come si vince, scontri, sinergie, fasi, compiti, oggetti, punti deboli, corsie, stima di vittoria scomposta.
-4. **In partita**, in entrambe: probabilità di vittoria dalla situazione, valore degli obiettivi, consigli, prossimo acquisto con l'oro mancante, minion rispetto al solito, jungler nemico, lettura a voce, esito registrato a fine partita.
+4. **In partita**, in entrambe: probabilità di vittoria dalla situazione, valore degli obiettivi, consigli, il proprio prossimo acquisto con l'oro mancante e il motivo contro quell'avversario di corsia, acquisti degli altri, minion rispetto al solito, jungler nemico, lettura a voce, esito registrato a fine partita. Durante la partita il pannello sta in cima alla pagina e deve bastare un alt-tab per leggerlo. L'etichetta `#linkChip` dice lo stato del collegamento.
 5. **Lettura della minimappa** (nuova, spenta all'inizio). Il giocatore condivide lo schermo dal browser; un worker trova la minimappa, riconosce l'icona del jungler nemico e ne dice il posto a voce. Deve dire solo il fatto, senza consigli.
 
 ## Mappa del codice
@@ -46,19 +46,20 @@ Sito statico in italiano, JavaScript senza librerie, più un piccolo programma l
 | Composizione, sinergie, danni | `js/comp.js`, `js/traits.js`, `js/damage.js` |
 | Stima della draft, scelte e ban | `js/odds.js`, `js/advisor.js`, `js/stats.js` |
 | Partita in corso | `js/coach.js`, `js/board.js` |
-| Oggetti e minion | `js/shop.js`, `js/builds.js` |
+| Oggetti e minion | `js/shop.js`, `js/builds.js`, `js/matchups.js` |
 | Minimappa | `js/eye.js` (riconoscimento), `js/eye-worker.js` (cattura), `js/sight.js` (pannello) |
 | Interfaccia | `index.html`, `css/style.css`, `js/app.js`, `js/plan.js`, `js/serious.js`, `js/live.js`, `js/demo.js`, `js/audio.js` |
 | Dati e addestramento | `tools/stats/`, `tools/sync-ddragon.mjs`, `tools/sync-map.mjs` |
 
-`js/stats.js`, `js/board.js`, `js/damage.js`, `js/builds.js`, `js/ddragon.js` e `js/mapicons.js` sono generati: valuta chi li genera e la coerenza dei valori, non lo stile.
+`js/stats.js`, `js/board.js`, `js/damage.js`, `js/builds.js`, `js/matchups.js`, `js/ddragon.js` e `js/mapicons.js` sono generati: valuta chi li genera e la coerenza dei valori, non lo stile.
 
 ## Affermazioni da mettere alla prova
 
 **Statistiche**
 - Draft: regressione su 223.513 partite, provata su 33.527 successive; accuratezza 54,1% e buona calibrazione.
 - Partita: 72% di accuratezza complessiva. Drago 9 punti, Barone 18, inibitore 23.
-- Oggetti: seguire il primo consiglio vale circa 1 punto (±0,2). La soglia è stata ritoccata guardando in parte le stesse partite: è dichiarato, valuta quanto pesa.
+- Oggetti: a parità di campione e avversario, seguire il primo consiglio vale 0,76 punti (±0,08) con i matchup e 0,5 (±0,08) senza, sul 20% di partite più recenti. Su una finestra precedente la differenza era più piccola (0,51 contro 0,39): valuta se il miglioramento è solido. La soglia del 10% è stata scelta su partite diverse da quelle della prova.
+- Il confronto è tra chi ha comprato il consigliato e chi ha comprato altro, non un esperimento: quanto può pesare che i due gruppi siano diversi?
 - "Chi usa spesso un campione vince 3,6 punti in più."
 - I dati vengono da classificate singole nordamericane di livello alto, patch 16.1-16.17: quanto si possono trasferire a cinque amici che giocano insieme?
 
@@ -76,7 +77,7 @@ Sito statico in italiano, JavaScript senza librerie, più un piccolo programma l
 1. **Correttezza.** Regole di estrazione (uniformità, vincoli in conflitto, pool vuoti), draft con ordine e formati diversi, scambi, remake, riconnessioni, modalità diverse dalla Landa, squadra rossa, partita già iniziata, nomi duplicati o mancanti, campioni con forme o nomi interni particolari.
 2. **Sicurezza.** Controllo dell'host e DNS rebinding, percorsi dei file, altri siti o programmi che leggono `/live`, uso di `rejectUnauthorized: false`, lockfile, inserimento di nomi dei giocatori nella pagina, dati salvati alterati, download verificato in `Avvia.bat`, percorsi con spazi o caratteri speciali.
 3. **Statistica.** Fughe di informazione tra addestramento e prova, confusione tra causa ed effetto (chi è avanti compra prima), campioni con pochi dati, somma di voci correlate, calibrazione agli estremi, valori assurdi in casi rari. Cerca frasi dell'interfaccia più sicure dei numeri che hanno dietro.
-4. **Consigli di gioco.** Prova almeno dieci situazioni diverse e segnala consigli sbagliati, contraddittori, ripetitivi, impossibili o arrivati tardi. Controlla oggetti incompatibili, stivali doppi, inventario pieno, oro insufficiente.
+4. **Consigli di gioco.** Prova almeno dieci situazioni diverse e segnala consigli sbagliati, contraddittori, ripetitivi, impossibili o arrivati tardi. Controlla che gli acquisti cambino con l'avversario di corsia e che il motivo scritto sia vero, poi oggetti incompatibili, stivali doppi, inventario pieno, oro insufficiente.
 5. **Minimappa.** Falsi allarmi, icone sovrapposte, ping, scale e lati diversi, più monitor, HDR, colori per daltonici, minimappa girata per la squadra rossa se il gioco lo consente, alt-tab, perdita della condivisione, avvisi ripetuti, consumo di CPU e memoria in una partita di 40 minuti.
 6. **Regole di Riot.** Cerca le regole ufficiali aggiornate e citale con il link e la data. Classifica ogni funzione come consentita, incerta o vietata: lettura della draft, consigli su scelte e ban, consigli in partita, valore degli obiettivi, jungler, minimappa, voce. Verifica che README e interfaccia descrivano il rischio in modo onesto. Se una fonte non è raggiungibile, scrivilo.
 7. **Interfaccia.** Telefono e computer, tastiera, lettore di schermo, contrasto, movimento ridotto, testi italiani, stati vuoti e di errore, chiarezza per chi non conosce il progetto.

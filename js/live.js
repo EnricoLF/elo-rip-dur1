@@ -12,6 +12,9 @@
   const EYE = window.EloSight;
   const L = window.EloBoard;
   const likes = window.EloAdvisor.likes(window.EloStats);
+  const IN_GAME = /^(GameStart|InProgress|Reconnect)$/;
+
+  const NAME = document.title;
 
   let linked = false;
   let state = null;
@@ -129,44 +132,63 @@
     };
     const first = tips[0];
     const card = (t) => el("li", {}, el("h3", { textContent: t.title }), el("ul", {}, ...t.options.map((o) => el("li", { textContent: o }))));
-    $("liveBody").replaceChildren(el("div", { className: "match" },
-      el("div", {}, g.result ? "" : el("ul", { className: "tips" }, ...tips.map(card)), g.result ? "" : shopping(g, buys)),
-      el("div", {},
-        g.result || g.time < 180 ? "" : el("div", { className: "odds" }, el("strong", { textContent: Math.round(chance * 100) + "%" }),
-          el("span", { textContent: "di vittorie da una situazione così" })),
-        el("table", {}, el("thead", {}, el("tr", {}, el("th", { textContent: "Voi" }), el("td"), el("th", { textContent: "Loro" }))),
-          el("tbody", {}, row("Uccisioni", g.us.kills, g.them.kills), row("Torri", g.us.towers, g.them.towers), row("Draghi", g.us.dragons, g.them.dragons),
-            row("Livello medio", Math.round(g.us.level * 10) / 10, Math.round(g.them.level * 10) / 10), row("Minion", g.us.cs, g.them.cs))),
-        g.result ? "" : jungle ? tracker(jungle) : g.rift && EYE?.can && linked && !demo ? el("div", { className: "tracker" }, el("h3", { textContent: "Minimappa" }), EYE.panel) : "",
-        draft ? el("p", { className: "fine", textContent: `La draft dava ${Math.round(draft.p * 100)}%. Danni fisici: voi ${Math.round(us.phys * 100)}%, loro ${Math.round(them.phys * 100)}%.` }) : "")));
+    const score = el("table", {}, el("thead", {}, el("tr", {}, el("th", { textContent: "Voi" }), el("td"), el("th", { textContent: "Loro" }))),
+      el("tbody", {}, row("Uccisioni", g.us.kills, g.them.kills), row("Torri", g.us.towers, g.them.towers), row("Draghi", g.us.dragons, g.them.dragons),
+        row("Livello medio", Math.round(g.us.level * 10) / 10, Math.round(g.them.level * 10) / 10), row("Minion", g.us.cs, g.them.cs)));
+    $("liveOdds").hidden = !!g.result || g.time < 180;
+    $("liveOdds").replaceChildren(el("strong", { textContent: Math.round(chance * 100) + "%" }), el("span", { textContent: "di vittorie da una situazione così" }));
+    // Un colpo d'occhio: cosa fare, cosa comprare, dov'e' il loro jungler. Il resto sotto.
+    $("liveBody").replaceChildren(
+      g.result ? "" : el("div", { className: "glance" },
+        el("ul", { className: "tips" }, ...tips.map(card)),
+        purchase(g, buys),
+        jungle ? tracker(jungle) : g.rift && EYE?.can && linked && !demo ? el("div", { className: "tracker" }, el("h3", { textContent: "Minimappa" }), EYE.panel) : ""),
+      el("div", { className: "match" }, g.result ? "" : mates(g, buys),
+        el("div", {}, score, draft ? el("p", { className: "fine", textContent: `La draft dava ${Math.round(draft.p * 100)}%. Danni fisici: voi ${Math.round(us.phys * 100)}%, loro ${Math.round(them.phys * 100)}%.` }) : "")));
+    // Si legge anche dalla barra delle applicazioni, senza aprire la pagina.
+    document.title = g.result ? NAME : `${first.title} | ${K.mmss(g.time)}`;
     if (!g.result && first) speak(first);
   }
 
-  // Il prossimo acquisto di ognuno. Per chi guarda, anche cosa ci sta con l'oro che ha.
-  function shopping(g, buys) {
-    const min = g.time / 60;
+  const upper = (t) => t[0].toUpperCase() + t.slice(1);
+  const pace = (g, p) => {
+    const farm = p.role === "support" ? null : SHOP.farm({ id: p.id, role: p.role, cs: p.cs, minute: g.time / 60 });
+    return farm ? (Math.abs(farm.gap) < 5 ? "minion nella media" : `${Math.abs(farm.gap)} minion ${farm.gap > 0 ? "più" : "meno"} del solito`) : "";
+  };
+
+  // Il tuo prossimo acquisto: cosa, con che oro, e perche' contro questi nemici.
+  function purchase(g, buys) {
+    const p = g.me;
+    const b = p && buys.get(p.id);
+    if (!b) return "";
+    const foe = g.them.players.find((x) => x.role === p.role && x.id);
+    const [best, alt] = b.next;
+    const head = [el("h3", { textContent: "Il tuo prossimo acquisto" }),
+      el("div", { className: "facing" }, champIcon(p.id), foe ? champIcon(foe.id) : "", el("div", {}, el("b", { textContent: foe ? `${p.name} contro ${foe.name}` : p.name }), el("span", { textContent: upper(pace(g, p) || ROLE_NAME[p.role]) })))];
+    if (!best) return el("div", { className: "mine" }, ...head, el("p", { textContent: "Inventario completo." }));
+    const cart = SHOP.basket(best.id, p.items, p.gold);
+    const wait = Math.ceil((best.left - p.gold) / SHOP.income({ role: p.role, cs: p.cs, minute: g.time / 60 }));
+    const money = cart.whole ? `Hai già l'oro: ti costa ${best.left}.` : `Ti mancano ${best.left - p.gold} di oro, circa ${wait === 1 ? "un minuto" : wait + " minuti"}.`;
+    const then = b.after[0];
+    // Cosa cambia contro l'avversario di corsia, anche quando non cambia niente.
+    const why = best.shift && !best.why.some((t) => t.startsWith("contro ")) ? [...best.why, best.shift] : best.why;
+    return el("div", { className: "mine" }, ...head,
+      el("div", { className: "goal" }, itemIcon(best.id), el("div", {}, el("b", { textContent: best.name }), el("span", { textContent: money }))),
+      cart.buy.length && !cart.whole ? el("p", { className: "cart" }, el("span", { textContent: "Se torni adesso:" }), ...cart.buy.map((i) => el("span", {}, itemIcon(i), SHOP.item(i)[0]))) : "",
+      why.length ? el("ul", { className: "why" }, ...why.map((t) => el("li", { textContent: upper(t) + "." }))) : "",
+      el("p", { className: "fine", textContent: [alt && `Oppure ${alt.name}.`, then && `Poi ${then.name}.`].filter(Boolean).join(" ") }));
+  }
+
+  // Gli altri quattro, in una riga a testa.
+  function mates(g, buys) {
     const row = (p) => {
       const b = buys.get(p.id);
-      const best = b?.next[0];
-      const mine = g.me?.id === p.id;
-      const farm = p.role === "support" ? null : SHOP.farm({ id: p.id, role: p.role, cs: p.cs, minute: min });
-      const pace = farm ? (Math.abs(farm.gap) < 5 ? "minion nella media" : `${Math.abs(farm.gap)} minion ${farm.gap > 0 ? "più" : "meno"} del solito`) : "";
-      const text = [];
-      if (mine && best) {
-        const cart = SHOP.basket(best.id, p.items, g.me.gold);
-        const wait = Math.ceil((best.left - g.me.gold) / SHOP.income({ role: p.role, cs: p.cs, minute: min }));
-        text.push(cart.whole ? `Hai già l'oro: ti costa ${best.left}.` : `Ti mancano ${best.left - g.me.gold} di oro, circa ${wait === 1 ? "un minuto" : wait + " minuti"} a questo ritmo.${cart.buy.length ? ` Intanto: ${cart.buy.map((i) => SHOP.item(i)[0]).join(" e ")}.` : ""}`);
-      }
-      if (best?.why.length) text.push(best.why.join(", ") + ".");
-      const alt = b?.next[1];
-      const li = el("li", {}, champIcon(p.id), el("div", { className: "who" }, el("b", { textContent: mine ? `${p.name}, tu` : p.name }), pace),
-        best ? itemIcon(best.id) : el("i"), el("div", {}, el("b", { textContent: best ? best.name : b ? "Inventario completo" : "Pochi dati" }),
-          text.length ? el("span", { textContent: text.map((t) => t[0].toUpperCase() + t.slice(1)).join(" ") }) : alt ? el("span", { textContent: `Oppure ${alt.name}.` }) : ""));
-      if (mine) li.className = "me";
-      return li;
+      const [best, alt] = b?.next || [];
+      const text = best?.why.length ? upper(best.why[0]) + "." : alt ? `Oppure ${alt.name}.` : "";
+      return el("li", {}, champIcon(p.id), el("div", { className: "who" }, el("b", { textContent: p.name }), pace(g, p)),
+        best ? itemIcon(best.id) : el("i"), el("div", {}, el("b", { textContent: best ? best.name : b ? "Inventario completo" : "Pochi dati" }), text ? el("span", { textContent: text }) : ""));
     };
-    const list = g.us.players.filter((p) => p.id).sort((a, b) => (b.id === g.me?.id) - (a.id === g.me?.id));
-    return el("div", { className: "buys" }, el("h3", { textContent: "Prossimo acquisto" }), el("ul", {}, ...list.map(row)));
+    return el("div", { className: "buys" }, el("h3", { textContent: g.me ? "Cosa comprano gli altri" : "Prossimo acquisto" }), el("ul", {}, ...g.us.players.filter((p) => p.id && p.id !== g.me?.id).map(row)));
   }
 
   // L'ultimo avvistamento tra quello premuto a mano e quello della minimappa.
@@ -262,6 +284,7 @@
     const s = demo ? demo.state : state;
     const show = !!s && (s.select || s.game || (s.phase && /^(GameStart|InProgress)$/.test(s.phase)) || over);
     $("vivo").hidden = !show;
+    stand(show && !s.select && !!s.game);
     $("demoTag").hidden = $("stopDemo").hidden = !demo;
     renderLink();
     if (!s?.select) window.EloSerious.feed(null);
@@ -269,10 +292,23 @@
     if (!show) return;
     if (s.select) { over = false; ended = ""; if (serious()) followDraft(s.select); else renderSelect(s.select); } else if (s.game) renderGame(s.game);
     else if (!over) { title("Partita in caricamento", "I consigli partono appena il gioco risponde."); $("liveBody").replaceChildren(); }
-    if (/^(Lobby|Matchmaking|ReadyCheck)$/.test(s.phase)) { over = false; $("vivo").hidden = true; }
+    if (/^(Lobby|Matchmaking|ReadyCheck)$/.test(s.phase)) { over = false; $("vivo").hidden = true; stand(false); }
+  }
+
+  // Durante la partita il pannello sta in cima a tutto, sopra anche al titolo:
+  // con un alt-tab si legge subito. Finita la partita torna al suo posto.
+  function stand(top) {
+    if (document.body.classList.contains("ingame") === top) return;
+    document.body.classList.toggle("ingame", top);
+    if (top) { document.querySelector(".bar").before($("vivo")); scrollTo(0, 0); } else { document.querySelector("main").prepend($("vivo")); $("liveOdds").hidden = true; document.title = NAME; }
   }
 
   function renderLink() {
+    // Sempre in vista, per capire al volo a che punto e' il collegamento.
+    const chip = $("linkChip");
+    const game = IN_GAME.test(state?.phase || "");
+    chip.textContent = !linked ? "Non collegato al gioco" : state?.game ? "In partita" : game ? "Partita trovata, il gioco non risponde ancora" : state?.select ? "Selezione in corso" : state?.client ? "Client collegato" : "Aspetto il client di LoL";
+    chip.className = "linkchip" + (!linked ? "" : state?.game || state?.client ? " on" : " wait");
     $("howto").hidden = linked;
     $("linkState").hidden = !linked;
     $("linkState").textContent = !linked ? "" : !state?.client && !state?.game ? "Programma acceso. Apri il client di League of Legends e ci penso io."
@@ -316,6 +352,7 @@
     setGuest(null);
     refresh();
   }
+  $("linkChip").onclick = () => $("collega").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   $("demo").onclick = startDemo;
   $("stopDemo").onclick = stopDemo;
 
@@ -330,7 +367,7 @@
     const feed = new EventSource("/live");
     feed.onmessage = (e) => { state = JSON.parse(e.data); if (!demo) render(); else renderLink(); };
     feed.onopen = () => { linked = true; renderLink(); };
-    feed.onerror = () => { $("linkState").textContent = "Il programma si è chiuso: riapri Avvia.bat e mi ricollego da solo."; };
+    feed.onerror = () => { $("linkState").textContent = "Il programma si è chiuso: riapri Avvia.bat e mi ricollego da solo."; $("linkChip").textContent = "Programma chiuso: riapri Avvia.bat"; $("linkChip").className = "linkchip"; };
   }
   link().catch(() => { /* pagina aperta senza il programma: resta la guida */ });
   // Cambiando modalita' a selezione aperta, il pannello si rifa' nell'altra forma.
