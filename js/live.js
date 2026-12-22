@@ -37,7 +37,9 @@
     const sit = (row, seat) => { row.seat = seat; free.delete(seat); };
     for (const r of rows) { const s = r.slot && seats.find((x) => x.id === r.slot.champ); if (s) sit(r, s); }
     for (const s of [...free]) { const r = rows.find((x) => !x.seat && x.role === s.role); if (r) sit(r, s); }
-    for (const s of [...free]) { const r = rows.find((x) => !x.seat); if (r) sit(r, s); }
+    const rest = [...free];
+    C.seatRoles(rest.map((s) => ({ id: s.id })), champs, likes, rows.filter((r) => !r.seat).map((r) => r.role))
+      .forEach((role, i) => { const r = rows.find((x) => x.role === role); if (r) sit(r, rest[i]); });
 
     const bans = [...sel.bans.us, ...sel.bans.them].map(champOf);
     const theirs = sel.them.map((s) => champOf(s.champ)).filter(Boolean);

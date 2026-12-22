@@ -380,16 +380,32 @@
 
   // Chi gioca dove, quando il client non lo dice: la disposizione piu' plausibile.
   // `likes(id, role)` puo' dare un punteggio migliore di quello dei ruoli tipici.
-  function guessRoles(ids, champs, likes) {
-    const list = ids.filter(Boolean);
+  function guessRoles(ids, champs, likes, open = ROLES) {
+    const list = ids.filter(Boolean).slice(0, open.length);
     let best = null;
     const fit = likes || ((id, role) => { const c = champs.get(id); return !c ? 0.5 : c.main.includes(role) ? 3 - c.main.indexOf(role) * 0.4 : c.flex.includes(role) ? 1 : 0; });
     const walk = (i, free, score, out) => {
       if (i === list.length) { if (!best || score > best.score) best = { score, out }; return; }
       for (const r of free) walk(i + 1, free.filter((x) => x !== r), score + fit(list[i], r), [...out, { role: r, id: list[i] }]);
     };
-    walk(0, ROLES, 0, []);
+    walk(0, open, 0, []);
     return best.out.sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role));
+  }
+
+  /*
+   * I ruoli dei nostri posti, nello stesso ordine: vale quello che dice il client;
+   * chi non ne ha uno va dove il suo campione si gioca di solito, e chi non ha
+   * ancora scelto prende quello che resta. seats: [{ role, id }].
+   */
+  function seatRoles(seats, champs, likes, open = ROLES) {
+    const free = new Set(open);
+    const out = seats.map((s) => (free.delete(s.role) ? s.role : ""));
+    const guess = guessRoles(seats.map((s, i) => (out[i] ? "" : s.id)), champs, likes, [...free]);
+    seats.forEach((s, i) => {
+      const k = out[i] || !s.id ? -1 : guess.findIndex((x) => x.id === s.id);
+      if (k >= 0) { out[i] = guess.splice(k, 1)[0].role; free.delete(out[i]); }
+    });
+    return out.map((role) => { const r = role || [...free][0] || ""; free.delete(r); return r; });
   }
 
   // Come rispondere a quello che hanno loro.
@@ -412,7 +428,7 @@
     return out.slice(0, 4);
   }
 
-  const api = { ROLES, analyze, answers, guessRoles, damageOf, damageSplit, names };
+  const api = { ROLES, analyze, answers, guessRoles, seatRoles, damageOf, damageSplit, names };
   if (typeof module !== "undefined") module.exports = api;
   else root.EloComp = api;
 })(this);

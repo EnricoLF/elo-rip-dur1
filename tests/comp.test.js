@@ -71,3 +71,25 @@ test("i ruoli nemici si ricavano dai campioni", () => {
   assert.deepEqual(C.guessRoles(order, champs).map((s) => s.id), order.slice().reverse());
   assert.deepEqual(C.guessRoles([], champs), []);
 });
+
+test("anche i nostri ruoli si ricavano dai campioni, se il client non li dice", () => {
+  const likes = require("../js/advisor.js").likes(require("../js/stats.js"));
+  const seats = (...list) => list.map(([id, role = ""]) => ({ id, role }));
+  for (const how of [undefined, likes]) {
+    const roles = (list, open) => C.seatRoles(list, champs, how, open);
+    // Il caso del rapporto: in ordine di posto Miss Fortune finiva top e Leona jungle.
+    assert.deepEqual(roles(seats(["MissFortune"], ["Leona"], ["Malphite"], ["Yasuo"], ["Diana"])), ["adc", "support", "top", "mid", "jungle"]);
+    // Il ruolo detto dal client vince sempre, anche se il campione e' insolito.
+    assert.deepEqual(roles(seats(["MissFortune", "top"], ["Leona"], ["Yasuo"])), ["top", "support", "mid"]);
+    // Chi non ha ancora scelto prende quello che resta, senza rubare il posto a nessuno.
+    assert.deepEqual(roles(seats([""], ["Leona"], [""], ["MissFortune"], ["", "mid"])), ["top", "support", "jungle", "adc", "mid"]);
+    // Si puo' scegliere solo tra i ruoli rimasti liberi.
+    assert.deepEqual(roles(seats(["Leona"], ["MissFortune"]), ["top", "adc"]), ["top", "adc"]);
+    // Due volte lo stesso ruolo dal client, lo stesso campione due volte, piu' posti che ruoli: nessun doppione.
+    assert.deepEqual(roles(seats(["Yasuo", "mid"], ["Leona", "mid"])), ["mid", "support"]);
+    const crowd = roles(seats(["Lux"], ["Lux"], ["Lux"], ["Lux"], ["Lux"], ["Lux"], [""]));
+    assert.deepEqual(crowd.slice(0, 5).sort(), C.ROLES.slice().sort());
+    assert.deepEqual(crowd.slice(5), ["", ""]);
+    assert.deepEqual(roles([]), []);
+  }
+});

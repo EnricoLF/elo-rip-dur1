@@ -22,6 +22,9 @@
   const held = (g, t) => (t.side === "us" ? slotOf(g, t.role).champ : t.side === "them" ? g.foes[ROLES.indexOf(t.role)] : "");
   const same = (a, b) => a.side === b.side && a.role === b.role;
 
+  // Un nostro campione di cui il client non ha detto il ruolo.
+  const guessed = (id) => !!id && !!live?.sel.us.some((s) => !s.role && champOf(s.champ) === id);
+
   /* ---------- modifiche a mano ---------- */
 
   // Dopo una scelta si passa al prossimo posto vuoto della stessa parte, poi all'altra.
@@ -41,11 +44,14 @@
       set(t.role, id);
       if (twin) set(twin, old);
       if (t.side === "them" && live) live.sorted = true;
+      // Un vostro campione spostato di ruolo a mano: il client non l'aveva detto.
+      if (t.side === "us" && guessed(id)) live.moved = live.again = true;
       if (id && !live) target = next(g);
     }
     $("pickSearch").value = "";
     more = false;
-    refresh();
+    // Chi stava in quel posto si risistema subito.
+    if (live?.again) { live.again = false; feed(live.sel); } else refresh();
   }
   function aim(t) {
     target = t;
@@ -121,6 +127,7 @@
       : t.side === "us" ? `Percentuale di vittoria se ${who} gioca quel campione.`
       : "I più giocati, con quanto vincono in quel ruolo.";
     if (live && t.side === "us") $("pickNote").textContent += " Qui si prova soltanto: la scelta vera si fa nel client.";
+    if (t.side === "us" && guessed(id)) $("pickNote").textContent = `Il client non dice i ruoli: li ricavo dai campioni. Se ${champs.get(id).name} gioca altrove, toglietelo da qui e sceglietelo nel posto giusto.`;
     $("pickClear").hidden = !id;
     $("pickClear").textContent = id ? `Togli ${champs.get(id).name}` : "";
     $("pickClear").onclick = () => put(t, "");
@@ -192,16 +199,17 @@
     }
     if (!live) {
       if (demo) setGuest(blankDesk()); else newDesk();
-      live = { sorted: false, turn: [], turnKey: "" };
+      live = { sorted: false, moved: false, again: false, sel: null, turn: [], turnKey: "" };
     }
     const g = current();
 
-    // Noi: ogni posto al suo ruolo; chi non ha ruolo prende quello che resta.
-    const free = new Set(ROLES);
+    // Noi: ogni posto al suo ruolo. Se il client non lo dice si guarda il campione,
+    // a meno che non l'abbiate gia' messo a posto voi.
+    live.sel = sel;
+    const byHand = (id) => (live.moved && g.slots.find((s) => id && s.champ === id)?.role) || "";
+    const seats = sel.us.map((s) => { const id = champOf(s.champ); return { id, role: s.role || byHand(id) }; });
     const mine = new Map();
-    const sit = (s, role) => { mine.set(role, s); free.delete(role); };
-    for (const s of sel.us) if (free.has(s.role)) sit(s, s.role);
-    for (const s of sel.us) if (![...mine.values()].includes(s) && free.size) sit(s, [...free][0]);
+    C.seatRoles(seats, champs, A.likes(S)).forEach((role, i) => { if (role) mine.set(role, sel.us[i]); });
     // Se il client dice chi e' seduto dove, i nomi si spostano di conseguenza.
     const left = new Set(players.map((p) => p.id));
     const who = {};
