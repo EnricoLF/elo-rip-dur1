@@ -2,3 +2,8 @@ node_modules/
 # Copia di Node.js scaricata da Avvia.bat
 companion/node.exe
 companion/node.exe.part
+# Bot Discord: il token e la copia di Node.js con npm restano su questo PC
+bot/token.txt
+bot/node/
+bot/node.zip
+bot/node.part/

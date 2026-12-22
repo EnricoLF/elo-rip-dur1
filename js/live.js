@@ -15,6 +15,7 @@
   const OVER = window.EloOverlay;
   const ALIGN = window.EloAlign;
   const REVIEW = window.EloReview;
+  const TEAM = window.EloTeam;
   const likes = window.EloAdvisor.likes(window.EloStats);
 
   let linked = false;
@@ -153,6 +154,8 @@
         g.result ? "" : jungle ? tracker(jungle) : g.rift && EYE?.can && linked && !demo ? el("div", { className: "tracker" }, el("h3", { textContent: "Minimappa" }), EYE.panel) : "",
         draft ? el("p", { className: "fine", textContent: `La draft dava ${Math.round(draft.p * 100)}%. Danni fisici: voi ${Math.round(us.phys * 100)}%, loro ${Math.round(them.phys * 100)}%.` }) : "")));
     if (!g.result && first) speak(first);
+    // Alla squadra solo quello che si sa dal tabellone: ne' minimappa ne' cose di uno solo.
+    if (!g.result && !demo && bot && aloud) toTeam(K.advise(g, us, them, chance, { stake: L.stake, jungle: K.hunt(g), trip: null }).tips);
     if (!demo) inGame(OVER.blocks({ g, tips, trip, jungler: jungle && { name: jungle.p.name, text: nearby(jungle), seen: !!jungle.spot?.eye && !!EYE.now() } }), OVER.tags(OVER.board(g), ALIGN.fit()));
   }
 
@@ -302,6 +305,23 @@
     talk([tip.title + ".", tip.options[0], tip.options[1] ? "Oppure: " + tip.options[1] : ""].join(" "));
   }
 
+  /* ---------- voce su Discord ---------- */
+
+  // Il bot e' un programma a parte, sullo stesso PC: qui si decide solo la frase.
+  let bot = false;
+  let aloud = true;
+  const told = new Map();
+  function toTeam(tips) {
+    const next = TEAM.pick(tips, told, Date.now());
+    if (next) fetch("/say", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(next) }).catch(() => { /* programma chiuso */ });
+  }
+  function showBot() {
+    $("discord").hidden = !bot;
+    $("discord").setAttribute("aria-pressed", aloud);
+    $("discord").textContent = aloud ? "Voce su Discord: accesa" : "Voce su Discord: spenta";
+  }
+  $("discord").onclick = () => { aloud = !aloud; showBot(); };
+
   /* ---------- riquadro sopra il gioco ---------- */
 
   // La finestra la apre companion/overlay.mjs; qui si decide se e cosa mostrare.
@@ -437,6 +457,7 @@
     wanted = glass.can && !!before;
     const feed = new EventSource("/live");
     feed.onmessage = (e) => { state = JSON.parse(e.data); if (!demo) render(); else renderLink(); };
+    feed.addEventListener("bot", (e) => { bot = e.data === "1"; showBot(); });
     // Anche dopo che il programma e' stato chiuso e riaperto.
     feed.onopen = () => { linked = true; renderLink(); if (wanted) wantOverlay(true); };
     feed.onerror = () => { $("linkState").textContent = "Il programma si è chiuso: riapri Avvia.bat e mi ricollego da solo."; };

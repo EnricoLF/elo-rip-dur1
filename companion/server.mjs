@@ -180,17 +180,32 @@ async function posted(req, max = 20000) {
 
 export function serve({ port, tries = 10, over = overlay() }) {
   const pages = new Set();
+  // Il bot Discord (bot/bot.mjs): si collega da questo stesso PC e legge le frasi.
+  const bots = new Set();
+  let phrase = { text: "", at: 0 };
+  const tell = () => { for (const p of pages) p.write(`event: bot\ndata: ${bots.size ? 1 : 0}\n\n`); };
   let state = JSON.stringify({ client: false, phase: "None", select: null, game: null });
   const server = http.createServer(async (req, res) => {
     // Solo questo PC, chiamato per nome: un sito esterno non puo' fingersi noi.
     const { port: mine } = server.address();
     if (![`127.0.0.1:${mine}`, `localhost:${mine}`].includes(req.headers.host)) { res.writeHead(403).end(); return; }
-    if (req.method === "POST" && req.url === "/overlay") {
+    if (req.method === "POST" && (req.url === "/overlay" || req.url === "/say")) {
       // Un altro sito aperto nel browser puo' mandare richieste qui, ma non puo'
       // togliere il suo indirizzo da Origin: si accetta solo la nostra pagina.
       if (req.headers.origin !== `http://${req.headers.host}` || !/^application\/json\b/.test(req.headers["content-type"] || "")) { res.writeHead(403).end(); return; }
       try {
         const ask = await posted(req);
+        if (req.url === "/say") {
+          const text = String(ask.text ?? "").replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, 300);
+          if (!text) throw new Error("niente da dire");
+          // Con la pagina aperta due volte la stessa frase arriva doppia.
+          if (text !== phrase.text || Date.now() - phrase.at > 15000) {
+            phrase = { text, at: Date.now() };
+            for (const b of bots) b.write(`data: ${JSON.stringify({ text, urgent: ask.urgent === true })}\n\n`);
+          }
+          res.writeHead(204).end();
+          return;
+        }
         if (ask.on === true) over.start(mine);
         else if (ask.on === false) over.stop();
         if (ask.blocks) over.show(ask.blocks, ask.tags);
@@ -204,9 +219,19 @@ export function serve({ port, tries = 10, over = overlay() }) {
     if (path === "/live/hello") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end('{"app":"elo-rip-dur1"}'); return; }
     if (path === "/overlay") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ can: over.can, state: over.state })); return; }
     if (path === "/overlay/feed") { over.feed(res); return; }
+    if (path === "/say/feed") {
+      // Il bot non e' un sito: un browser aggiunge sempre una di queste due righe.
+      if (req.headers.origin || req.headers["sec-fetch-site"]) { res.writeHead(403).end(); return; }
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
+      res.write(": pronto\n\n");
+      bots.add(res);
+      tell();
+      req.on("close", () => { bots.delete(res); tell(); });
+      return;
+    }
     if (path === "/live") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
-      res.write(`retry: 2000\ndata: ${state}\n\n`);
+      res.write(`retry: 2000\ndata: ${state}\n\nevent: bot\ndata: ${bots.size ? 1 : 0}\n\n`);
       pages.add(res);
       // Senza la pagina i consigli non si aggiornano piu': meglio niente che vecchi.
       req.on("close", () => { pages.delete(res); if (!pages.size) over.show([]); });
@@ -219,7 +244,7 @@ export function serve({ port, tries = 10, over = overlay() }) {
       res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-cache" }).end(body);
     } catch { res.writeHead(404).end(); }
   });
-  const beat = setInterval(() => { for (const p of pages) p.write(": vivo\n\n"); }, 15000);
+  const beat = setInterval(() => { for (const p of [...pages, ...bots]) p.write(": vivo\n\n"); }, 15000);
   const listen = (n, left) => new Promise((resolve, reject) => {
     server.once("error", (e) => (e.code === "EADDRINUSE" && left > 0 ? resolve(listen(n + 1, left - 1)) : reject(e)));
     server.listen(n, "127.0.0.1", () => resolve(n));
@@ -227,7 +252,7 @@ export function serve({ port, tries = 10, over = overlay() }) {
   return listen(port, tries).then(() => ({
     url: `http://127.0.0.1:${server.address().port}/`,
     push(text) { state = text; for (const p of pages) p.write(`data: ${text}\n\n`); },
-    close() { clearInterval(beat); over.stop(); for (const p of pages) p.end(); server.close(); server.closeAllConnections?.(); },
+    close() { clearInterval(beat); over.stop(); for (const p of [...pages, ...bots]) p.end(); server.close(); server.closeAllConnections?.(); },
   }));
 }
 

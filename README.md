@@ -94,9 +94,31 @@ A fine partita, per chi ha l'app aperta: quando sei tornato in base e con quanto
 
 Restano le ultime dieci partite, in fondo a **Partite**, con **Scarica** e **Cancella tutto**. Stanno solo in questo browser e senza nomi di giocatori. Le partite sotto i 5 minuti non si tengono, e se l'app ha perso un pezzo di partita lo dice. "Loro hanno preso un obiettivo mentre eri a terra" è un fatto: che sia stato per quella morte, no.
 
+### A voce su Discord
+
+Un bot entra nel canale vocale della squadra e legge a tutti i consigli importanti: draghi e Barone, chi è a terra, il loro jungler quando lo annuncia il gioco, chi è troppo avanti. Le cose di uno solo (recall, spesa, minion) restano nella sua pagina.
+
+Lo accende una persona sola, sullo stesso PC dove è aperto `Avvia.bat`. La prima volta servono cinque minuti:
+
+1. Sul [portale di Discord](https://discord.com/developers/applications) premi **New Application** e dagli un nome.
+2. Nella pagina **Bot** premi **Reset Token** e copia il codice. È la chiave del bot: chi ce l'ha lo comanda, quindi non va mandato a nessuno, nemmeno in chat.
+3. Apri `Avvia-discord.bat` con un doppio clic e incolla il codice quando lo chiede. Resta solo su quel PC, in `bot/token.txt`. Il primo avvio scarica le librerie, e Node.js se manca.
+4. Apri il link che compare nella finestra e scegli il vostro server. Serve il permesso di gestirlo.
+5. Entra in un canale vocale e scrivi `/entra`.
+
+`/prova` fa dire una frase, `/esci` lo manda via, e se resta solo esce da sé. Nella pagina, **Voce su Discord** lo zittisce senza mandarlo via. Il volume si regola con il tasto destro sul bot, ognuno per sé.
+
+- **Non vede lo schermo condiviso.** Discord non dà ai bot il video di chi condivide. Non serve: i consigli arrivano dalla partita di chi ha l'app aperta.
+- **Niente minimappa.** Quello che l'app legge dalla minimappa resta a chi l'ha accesa e non arriva mai al bot.
+- **Non ascolta e non legge.** Entra con l'audio in ingresso spento e chiede solo i permessi per entrare e parlare.
+- **La voce** è quella italiana di Windows. Se manca, il bot scrive come aggiungerla.
+- **Il rischio.** Una voce che dice a tutta la squadra cosa fare è ancora più vicina di una pagina a quello che Riot chiama dettare le azioni (vedi sotto). Prima di usarlo in classificata è meglio sentire Riot.
+
+Provato con un Discord finto (`npm run prova` nella cartella `bot`), non ancora con quello vero.
+
 ### Regole di Riot
 
-Il programma legge soltanto, da due indirizzi locali: il client (`/lol-gameflow/v1/gameflow-phase` e `/lol-champ-select/v1/session`) e la [Live Client Data API](https://developer.riotgames.com/docs/lol) della partita. Non accetta partite, non sceglie campioni, non tocca la memoria del gioco e non manda niente fuori dal PC.
+Il programma legge soltanto, da due indirizzi locali: il client (`/lol-gameflow/v1/gameflow-phase` e `/lol-champ-select/v1/session`) e la [Live Client Data API](https://developer.riotgames.com/docs/lol) della partita. Non accetta partite, non sceglie campioni, non tocca la memoria del gioco e non manda niente fuori dal PC. Fa eccezione il bot Discord, se lo accendi: manda la sua voce nel canale.
 
 I consigli in partita usano solo ciò che i giocatori vedono già (tabellone, annunci, timer degli obiettivi) e propongono più strade. È comunque una zona grigia: Riot non approva le app che [dettano le azioni](https://x.com/RiotGamesDevRel/status/1961628936665964578) e tra i vantaggi scorretti cita quelle che [traggono conclusioni al posto di chi gioca](https://support-leagueoflegends.riotgames.com/hc/en-us/articles/225266848-Third-Party-Applications). Non ci sono i tempi di ultimate e incantesimi nemici, che le [regole per le app esterne](https://support-developer.riotgames.com/hc/en-us/articles/22698698001939-League-of-Legends) vietano: meglio non aggiungerli. Riot chiede anche di registrare sul suo [portale](https://developer.riotgames.com) le app che usano l'API del client, che non è supportata ufficialmente e può cambiare senza preavviso.
 
@@ -181,6 +203,8 @@ python3 -I tools/stats/recall.py CORSIE
 | `js/demo.js` | La partita finta |
 | `companion/server.mjs`, `Avvia.bat` | Il programma che si collega al client |
 | `companion/overlay.mjs`, `companion/overlay.ps1`, `companion/Overlay.cs` | Il riquadro sopra il gioco, solo per Windows |
+| `bot/`, `Avvia-discord.bat` | Il bot Discord, con le sue librerie a parte |
+| `js/team.js` | Cosa si dice a voce a tutta la squadra |
 | `js/audio.js` | Effetti sonori sintetizzati |
 | `js/ddragon.js`, `assets/` | Titoli e immagini, generati da `npm run sync` |
 | `js/mapicons.js`, `assets/minimap.webp`, `assets/map11.webp` | Icone della minimappa e mappa vuota, generate da `node tools/sync-map.mjs` |
