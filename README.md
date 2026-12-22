@@ -59,6 +59,8 @@ Su Mac, o se Node.js c'è già: `npm run live`. Se il gioco è in una cartella i
 Il bottone **Mostra in gioco con Tab** apre un riquadro sopra il gioco. Si vede solo mentre tieni premuto Tab. A sinistra del tabellone ci sono i due consigli più importanti, una frase ciascuno, cosa comprare con le icone degli oggetti e il jungler nemico: il testo completo resta nella pagina. Sul tabellone c'è l'oro speso in oggetti: quello di ogni giocatore, la differenza con l'avversario dello stesso ruolo e il totale delle squadre in alto. La scelta resta salvata: dalla partita dopo parte da solo.
 
 - Solo Windows, con l'app aperta da `Avvia.bat`, la pagina aperta e il gioco **a schermo intero senza bordi**.
+- I bottoni ci sono anche prima di giocare, in **Dal vivo, dal client di LoL**. **Prova il riquadro** lo fa comparire per quattro secondi sullo schermo, senza partita: se lì si vede e in gioco no, il problema è nelle impostazioni del gioco.
+- Se premi Tab e non si vede niente, la pagina e la finestra nera dicono perché: gioco a schermo intero, un'altra finestra davanti, niente da mostrare, oppure Tab che non arriva perché il gioco è aperto come amministratore.
 - I clic passano attraverso e il gioco non perde mai il fuoco. Con Alt+Tab, o fuori dalla partita, non compare.
 - L'oro è una stima dal prezzo degli oggetti sul tabellone, perché il gioco dice alle app solo l'oro in tasca di chi gioca.
 - Le posizioni sul tabellone sono prese da uno screenshot a 1920×1080 e crescono con l'altezza dello schermo. Se da te cadono fuori posto, **Allinea i numeri** li sposta e li ingrandisce sopra un tuo screenshot, che resta nella pagina. La misura resta salvata.

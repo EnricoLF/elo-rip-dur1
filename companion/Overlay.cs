@@ -8,8 +8,13 @@
  * per riga, con i blocchi separati da 0x1E e, in ogni blocco, tono, titolo e
  * righe separati da 0x1F. Davanti a un testo possono esserci i numeri delle sue
  * icone, chiusi da 0x1D. Il blocco "tags" sono le etichette sul tabellone. Riga
- * vuota: niente da mostrare. Se il programma si chiude, il collegamento cade e si
+ * vuota: niente da mostrare. Una riga che comincia con 0x02 e' una prova: si vede
+ * subito sullo schermo, senza Tab e senza gioco. Se il programma si chiude, il collegamento cade e si
  * chiude anche il riquadro.
+ *
+ * Su stdout scrive, una volta per volta, com'e' andata quando si preme Tab: "!vista",
+ * "!schermo" (il gioco e' a schermo intero e copre tutto), "!vuoto" (niente da
+ * mostrare), "!altro" (davanti non c'e' il gioco), "!tasto" (Tab non arriva mai).
  *
  * Scritto in C# 5, quello che ogni Windows 10 e 11 sa gia' compilare.
  */
@@ -29,6 +34,7 @@ using System.Windows.Forms;
 public class EloOverlay : Form
 {
     const string GAME = "League of Legends (TM) Client";
+    const string KIND = "RiotWindowClass";
     const int VK_TAB = 0x09, VK_ALT = 0x12;
     // Trasparente ai clic, mai attiva, fuori dalla barra delle applicazioni, sempre sopra.
     const int STYLE = 0x00080000 | 0x00000020 | 0x08000000 | 0x00000080 | 0x00000008;
@@ -38,6 +44,9 @@ public class EloOverlay : Form
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr w, StringBuilder text, int max);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr w, StringBuilder text, int max);
+    [DllImport("user32.dll")] static extern IntPtr GetDesktopWindow();
+    [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out RECT r);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr w, int how);
@@ -52,7 +61,12 @@ public class EloOverlay : Form
     string[] labels = new string[0];
     List<Mark> tags = new List<Mark>();
     Rectangle panel;
-    bool shown, stale;
+    bool shown, stale, trial;
+    // Per capire cosa non va: da quanto si tiene Tab, da quanto il gioco e' davanti,
+    // e l'ultima cosa detta.
+    int held, front;
+    bool pressed;
+    string said = "";
     float unit = 1;
     // Fogli di icone del progetto, a 14 colonne. Se mancano si scrive solo il testo.
     const int COLS = 14;
@@ -93,16 +107,50 @@ public class EloOverlay : Form
     // Tab da solo, con il gioco in primo piano. Alt+Tab serve a uscire, non a guardare.
     void Look()
     {
-        IntPtr game = IntPtr.Zero;
-        if ((blocks.Count > 0 || labels.Length > 0) && Down(VK_TAB) && !Down(VK_ALT))
-        {
-            IntPtr front = GetForegroundWindow();
-            StringBuilder name = new StringBuilder(128);
-            GetWindowTextW(front, name, name.Capacity);
-            if (name.ToString() == GAME) game = front;
-        }
+        bool any = blocks.Count > 0 || labels.Length > 0;
+        bool tab = Down(VK_TAB) && !Down(VK_ALT);
+        IntPtr top = GetForegroundWindow();
+        bool playing = IsGame(top);
+        IntPtr game = trial ? GetDesktopWindow() : any && tab && playing ? top : IntPtr.Zero;
+        if (!trial) Explain(any, tab, playing);
         if (game != IntPtr.Zero && (!shown || stale)) Place(game);
         else if (game == IntPtr.Zero && shown) { ShowWindow(Handle, 0); shown = false; }
+    }
+
+    static bool IsGame(IntPtr w)
+    {
+        StringBuilder name = new StringBuilder(128);
+        GetWindowTextW(w, name, name.Capacity);
+        if (name.ToString() == GAME) return true;
+        name.Length = 0;
+        GetClassNameW(w, name, name.Capacity);
+        return name.ToString() == KIND;
+    }
+
+    void Explain(bool any, bool tab, bool playing)
+    {
+        // Circa 33 giri al secondo: un tocco di Tab sotto i due decimi non conta.
+        held = tab ? held + 1 : 0;
+        if (tab) pressed = true;
+        if (playing) front++;
+        if (held == 7) Say(!playing ? "altro" : !any ? "vuoto" : Covered() ? "schermo" : "vista");
+        else if (!pressed && front == 33 * 180) Say("tasto");
+    }
+
+    // Un gioco che ha preso tutto lo schermo per se' non lascia vedere altre finestre.
+    static bool Covered()
+    {
+        int state;
+        try { return SHQueryUserNotificationState(out state) == 0 && state == 3; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    void Say(string what)
+    {
+        if (what == said) return;
+        said = what;
+        Console.Out.WriteLine("!" + what);
+        Console.Out.Flush();
     }
 
     // La finestra copre il gioco, ma esiste solo dove c'e' qualcosa da leggere: il
@@ -250,6 +298,8 @@ public class EloOverlay : Form
 
     void Take(string line)
     {
+        trial = line.StartsWith("\x02", StringComparison.Ordinal);
+        if (trial) line = line.Substring(1);
         List<Block> next = new List<Block>();
         labels = new string[0];
         foreach (string part in line.Split('\x1e'))
@@ -310,6 +360,9 @@ public class EloOverlay : Form
         try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
         EloOverlay form = new EloOverlay(assets);
         IntPtr made = form.Handle;
+        // Il programma parte nascosto, e Windows applica "nascosto" alla prima
+        // richiesta di mostrare una finestra: meglio che sia questa.
+        ShowWindow(made, 0);
         Thread reader = new Thread(delegate() { form.Listen(port); });
         reader.IsBackground = true;
         reader.Start();

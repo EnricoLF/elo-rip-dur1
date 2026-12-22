@@ -59,13 +59,11 @@
         <div class="livetools">
           <span id="liveClock"></span>
           <button type="button" class="ghost" id="voice" aria-pressed="false">Leggi ad alta voce</button>
-          <button type="button" class="ghost" id="overlay" aria-pressed="false" hidden>Mostra in gioco con Tab</button>
           <button type="button" class="ghost" id="discord" aria-pressed="true" hidden>Voce su Discord: accesa</button>
-          <button type="button" class="ghost" id="align" hidden>Allinea i numeri</button>
           <button type="button" class="ghost" id="stopDemo" hidden>Chiudi la prova</button>
         </div>
       </div>
-      <p class="fine" id="overlayNote" role="status" hidden></p>
+      <div id="glassLive"></div>
       <div id="liveBody"></div>
     </div>
   </section>
@@ -186,6 +184,14 @@
           <li>Si apre questa stessa pagina: da lì in poi si collega da sola a ogni partita.</li>
         </ol>
         <p id="linkState" role="status" hidden></p>
+        <div id="glassHome">
+          <div class="glass" id="glass" hidden>
+            <button type="button" class="ghost" id="overlay" aria-pressed="false">Mostra in gioco con Tab</button>
+            <button type="button" class="ghost" id="trial">Prova il riquadro</button>
+            <button type="button" class="ghost" id="align" hidden>Allinea i numeri</button>
+            <p class="fine" id="overlayNote" role="status" hidden></p>
+          </div>
+        </div>
         <p class="fine">Legge soltanto. Non accetta partite, non sceglie campioni e non tocca la memoria del gioco. In partita usa solo quello che vedete già sul tabellone; la minimappa la guarda solo se glielo chiedi tu, dallo schermo che condividi.</p>
       </div>
     </div>

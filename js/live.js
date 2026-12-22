@@ -340,11 +340,13 @@
       if (res.ok) glass = await res.json();
     } catch { /* programma chiuso: se ne accorge gia' il collegamento */ }
     if (glass.state === "error") wanted = false;
-    $("overlay").hidden = !glass.can;
-    $("align").hidden = !glass.can || !wanted;
+    $("glass").hidden = !glass.can;
+    $("align").hidden = !wanted;
     $("overlay").setAttribute("aria-pressed", wanted);
     $("overlay").textContent = wanted ? "In gioco con Tab: acceso" : "Mostra in gioco con Tab";
-    const note = wanted || glass.state === "error" ? NOTE[glass.state] || "" : "";
+    // Se con Tab non si e' visto niente, prima il motivo.
+    const note = wanted || glass.state === "error" ? glass.why || NOTE[glass.state] || "" : "";
+    $("overlayNote").classList.toggle("bad", !!glass.why);
     if ($("overlayNote").textContent !== note) $("overlayNote").textContent = note;
     $("overlayNote").hidden = !note;
     if (glass.state === "opening") setTimeout(ask, 1000);
@@ -353,7 +355,7 @@
     wanted = on;
     shown = "[]";
     try { localStorage.setItem(KEEP, on ? "1" : ""); } catch { /* vale per questa volta */ }
-    ask({ on }).then(() => { if (state?.game) render(); });
+    return ask({ on }).then(() => { if (state?.game) render(); });
   }
   function inGame(blocks, tags = []) {
     const text = JSON.stringify([blocks, tags]);
@@ -362,6 +364,14 @@
     ask({ blocks, tags });
   }
   $("overlay").onclick = () => wantOverlay(!wanted);
+  // Si prova anche senza partita: compare sullo schermo per quattro secondi.
+  $("trial").onclick = async () => {
+    if (!wanted) await wantOverlay(true);
+    for (let i = 0; i < 40 && wanted && glass.state === "opening"; i++) await new Promise((r) => setTimeout(r, 250));
+    if (wanted && glass.state === "on") ask({ test: true });
+  };
+  // Mentre si gioca la risposta puo' cambiare anche se i consigli restano uguali.
+  setInterval(() => { if (wanted && state?.game && glass.state === "on") ask(); }, 3000);
   $("align").onclick = () => ALIGN.open(() => { if (state?.game) render(); });
 
   /* ---------- pannello ---------- */
@@ -384,6 +394,9 @@
     const s = demo ? demo.state : state;
     const show = !!s && (s.select || s.game || (s.phase && /^(GameStart|InProgress)$/.test(s.phase)) || over);
     $("vivo").hidden = !show;
+    // Il riquadro si accende anche prima di giocare: i suoi bottoni stanno dove si guarda.
+    const place = $(show && !demo ? "glassLive" : "glassHome");
+    if ($("glass").parentNode !== place) place.append($("glass"));
     $("demoTag").hidden = $("stopDemo").hidden = !demo;
     renderLink();
     if (!s?.select) window.EloSerious.feed(null);

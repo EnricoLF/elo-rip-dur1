@@ -209,15 +209,16 @@ export function serve({ port, tries = 10, over = overlay() }) {
         if (ask.on === true) over.start(mine);
         else if (ask.on === false) over.stop();
         if (ask.blocks) over.show(ask.blocks, ask.tags);
+        if (ask.test === true) over.test();
       } catch { res.writeHead(400).end(); return; }
-      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ can: over.can, state: over.state }));
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ can: over.can, state: over.state, why: over.why }));
       return;
     }
     if (req.method !== "GET") { res.writeHead(405).end(); return; }
     let path;
     try { path = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { res.writeHead(400).end(); return; }
     if (path === "/live/hello") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end('{"app":"elo-rip-dur1"}'); return; }
-    if (path === "/overlay") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ can: over.can, state: over.state })); return; }
+    if (path === "/overlay") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ can: over.can, state: over.state, why: over.why })); return; }
     if (path === "/overlay/feed") { over.feed(res); return; }
     if (path === "/say/feed") {
       // Il bot non e' un sito: un browser aggiunge sempre una di queste due righe.

@@ -35,7 +35,17 @@ export function encode(blocks, tags = []) {
   return out.join("\u001e");
 }
 
+// Quello che si vede premendo "Prova il riquadro".
+const SAMPLE = [{ tone: "first", title: "Il riquadro funziona", lines: ["In partita lo vedi qui, tenendo premuto Tab.", "Sparisce da solo tra pochi secondi."] }];
+const WHY = {
+  schermo: "Ho visto Tab, ma il gioco è a schermo intero e copre il riquadro. Nelle impostazioni video del gioco scegli Senza bordi.",
+  altro: "Ho visto Tab, ma davanti non c'era la finestra della partita.",
+  vuoto: "Ho visto Tab, ma non c'è ancora niente da mostrare.",
+  tasto: "Il gioco è davanti da tre minuti e Tab non mi arriva. Succede se il gioco è aperto come amministratore.",
+};
+
 /*
+ * why: perche' con Tab non si vede niente, o "" se va tutto bene.
  * state: "off", "opening", "on" (la finestra si e' collegata) oppure "error".
  * Dopo un errore non riprova da solo: si riaccende dalla pagina.
  */
@@ -44,11 +54,24 @@ export function overlay({ can = process.platform === "win32", launch = windows, 
   let child = null;
   let state = "off";
   let text = "";
+  let why = "";
+  let trial = null;
+  const write = (line) => { for (const f of feeds) f.write(line + "\n"); };
+  // La finestra scrive "!" e una parola quando si preme Tab. Il resto e' un errore.
+  function hear(line) {
+    if (!line.startsWith("!")) return line;
+    const next = WHY[line.slice(1)] || "";
+    if (next !== why) { why = next; log(why || "Il riquadro in gioco si vede."); }
+    return "";
+  }
   function stop() {
     const old = child;
     child = null;
     state = "off";
     text = "";
+    why = "";
+    clearTimeout(trial);
+    trial = null;
     for (const f of feeds) f.end();
     feeds.clear();
     old?.kill();
@@ -57,26 +80,40 @@ export function overlay({ can = process.platform === "win32", launch = windows, 
     if (!can || child) return;
     const mine = launch(port);
     let said = "";
+    let rest = "";
     child = mine;
     state = "opening";
+    why = "";
     const gone = (why) => {
       if (child !== mine) return;
       child = null;
       state = "error";
       log("Il riquadro in gioco si è chiuso" + (why ? ": " + why : "."));
     };
-    mine.stdout?.setEncoding("utf8").on("data", (d) => { said = (said + d).slice(-300); });
+    mine.stdout?.setEncoding("utf8").on("data", (d) => {
+      const lines = (rest + d).split(/\r?\n/);
+      rest = lines.pop().slice(-300);
+      for (const l of lines) said = `${said} ${child === mine ? hear(l) : l}`.trim().slice(-300);
+    });
     mine.on("error", (e) => gone(e.message));
-    mine.on("exit", () => gone(said.trim()));
+    mine.on("exit", () => gone(`${said} ${rest}`.trim()));
   }
   return {
     can, start, stop,
     get state() { return state; },
+    get why() { return why; },
+    // Quattro secondi sullo schermo, senza gioco e senza Tab. Poi torna com'era.
+    test() {
+      if (state !== "on") return;
+      clearTimeout(trial);
+      write("\u0002" + encode(SAMPLE));
+      trial = setTimeout(() => { trial = null; write(text); }, 4000);
+    },
     show(blocks, tags) {
       const next = encode(blocks, tags);
       if (!child || next === text) return;
       text = next;
-      for (const f of feeds) f.write(text + "\n");
+      if (!trial) write(text);
     },
     // La finestra chiede cosa mostrare e resta in ascolto.
     feed(res) {

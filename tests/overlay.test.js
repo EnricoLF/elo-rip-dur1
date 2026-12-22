@@ -157,7 +157,7 @@ test("la finestra si apre su richiesta, riceve gli aggiornamenti e si chiude", a
   const { serve, overlay } = await load();
   const s = await stage(serve, overlay);
   try {
-    assert.equal((await call(s.page.url + "overlay")).body, '{"can":true,"state":"off"}');
+    assert.equal((await call(s.page.url + "overlay")).body, '{"can":true,"state":"off","why":""}');
     const early = s.open();
     await until(() => early.status);
     assert.equal(early.status, 404);
@@ -216,6 +216,64 @@ test("se Windows blocca la finestra lo si dice, e si puo' riprovare", async () =
   } finally { s.page.close(); }
 });
 
+test("se con Tab non si vede niente, l'app dice perche'", async () => {
+  const { serve, overlay } = await load();
+  const s = await stage(serve, overlay);
+  const why = async () => JSON.parse((await call(s.page.url + "overlay")).body).why;
+  try {
+    await s.post({ on: true });
+    const w = s.open();
+    await until(() => w.lines.length === 1);
+    const out = (d) => s.born[0].stdout.emit("data", d);
+    // Una parola puo' arrivare spezzata in due.
+    out("!sche");
+    assert.equal(await why(), "");
+    out("rmo\r\n");
+    assert.match(await why(), /schermo intero.*Senza bordi/);
+    assert.equal(s.log.length, 1);
+    out("!altro\r\n!vuoto\r\n");
+    assert.match(await why(), /ancora niente/);
+    out("!tasto\r\n");
+    assert.match(await why(), /amministratore/);
+    out("!vista\r\n");
+    assert.equal(await why(), "");
+    assert.equal(s.log.at(-1), "Il riquadro in gioco si vede.");
+    // Queste parole non finiscono nel motivo di una chiusura.
+    out("!schermo\r\nerrore vero");
+    s.born[0].emit("exit");
+    assert.equal(s.log.at(-1), "Il riquadro in gioco si è chiuso: errore vero");
+    await s.post({ on: true });
+    assert.equal(await why(), "", "riacceso, si riparte da capo");
+  } finally { s.page.close(); }
+});
+
+test("il riquadro si prova senza partita, e poi torna quello di prima", async (t) => {
+  const { serve, overlay } = await load();
+  const s = await stage(serve, overlay);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const soon = async (check) => { for (let i = 0; i < 2000; i++) { if (check()) return; await new Promise((r) => setImmediate(r)); } assert.fail("tempo scaduto"); };
+  try {
+    await s.post({ test: true });
+    await s.post({ on: true, blocks: [{ title: "Drago" }] });
+    const w = s.open();
+    await soon(() => w.lines.length === 1);
+    await s.post({ test: true });
+    await soon(() => w.lines.length === 2);
+    assert.match(w.lines[1], /^\u0002first\u001fIl riquadro funziona\u001f/);
+    // Un consiglio che arriva intanto non cancella la prova.
+    await s.post({ blocks: [{ title: "Barone" }] });
+    t.mock.timers.tick(4000);
+    await soon(() => w.lines.length === 3);
+    assert.equal(w.lines[2], "\u001fBarone");
+  } finally { t.mock.timers.reset(); s.page.close(); }
+});
+
+test("i bottoni del riquadro si trovano anche prima di giocare", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+  const link = html.slice(html.indexOf('id="collega"'), html.indexOf('id="squadra"'));
+  for (const id of ["glass", "overlay", "trial", "align", "overlayNote"]) assert.ok(link.includes(`id="${id}"`), id);
+});
+
 test("solo la nostra pagina puo' comandare il riquadro", async () => {
   const { serve, overlay } = await load();
   const s = await stage(serve, overlay);
@@ -238,5 +296,5 @@ test("i file per Windows sono in ASCII e non toccano il gioco", () => {
   // PowerShell 5 legge i file senza BOM nella codifica del PC: un accento si romperebbe.
   for (const f of ["Overlay.cs", "overlay.ps1"]) assert.doesNotMatch(fs.readFileSync(path.join(dir, f), "utf8"), /[^\x00-\x7f]/, f);
   const used = [...fs.readFileSync(path.join(dir, "Overlay.cs"), "utf8").matchAll(/static extern \S+ (\w+)\(/g)].map((m) => m[1]).sort();
-  assert.deepEqual(used, ["GetAsyncKeyState", "GetForegroundWindow", "GetWindowRect", "GetWindowTextW", "SetThreadDpiAwarenessContext", "SetWindowPos", "ShowWindow"]);
+  assert.deepEqual(used, ["GetAsyncKeyState", "GetClassNameW", "GetDesktopWindow", "GetForegroundWindow", "GetWindowRect", "GetWindowTextW", "SHQueryUserNotificationState", "SetThreadDpiAwarenessContext", "SetWindowPos", "ShowWindow"]);
 });
