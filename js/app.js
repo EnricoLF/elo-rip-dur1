@@ -111,7 +111,18 @@
     img.src = sources.shift();
     return img;
   }
-  const champIcon = (id, props = {}) => setArt(el("img", { alt: "", width: 108, height: 108, ...props }), "icons", id);
+  // Le icone stanno in un foglio unico, nell'ordine dei titoli. Chi e' uscito
+  // dopo l'ultimo aggiornamento non c'e' ancora e arriva da Data Dragon.
+  const onSheet = new Map(DD.local ? Object.keys(DD.titles).map((id, i) => [id, i]) : []);
+  function champIcon(id) {
+    if (!onSheet.has(id)) return el("img", { className: "ico", alt: "", src: remote.icons(id) });
+    const { cols, rows } = DD.sheet;
+    const i = onSheet.get(id);
+    const n = el("i", { className: "ico" });
+    n.style.backgroundSize = `${cols * 100}% ${rows * 100}%`;
+    n.style.backgroundPosition = `${(i % cols) / (cols - 1) * 100}% ${Math.floor(i / cols) / (rows - 1) * 100}%`;
+    return n;
+  }
 
   /* ---------- tempo: attese e animazioni che si possono saltare ---------- */
 
@@ -608,7 +619,7 @@
     const sorted = all().sort((a, b) => inside.has(b.id) - inside.has(a.id) || a.name.localeCompare(b.name, "it"));
     $("grid").replaceChildren(...sorted.map((c) => {
       const b = el("button", { type: "button", className: used.has(c.id) ? "used" : "" },
-        champIcon(c.id, { loading: "lazy" }), el("span", { textContent: c.name }));
+        champIcon(c.id), el("span", { textContent: c.name }));
       b.dataset.name = c.name.toLowerCase().replace(/[^a-z0-9]/g, "");
       b.setAttribute("aria-pressed", inside.has(c.id));
       b.onclick = () => {
@@ -659,7 +670,7 @@
       const row = D.ROLES.map((r) => g.slots.find((s) => s.role === r)).filter(Boolean);
       return el("li", {},
         el("time", { textContent: when.format(g.ts) }),
-        el("ul", {}, ...row.map((s) => el("li", {}, champIcon(s.champ, { loading: "lazy" }),
+        el("ul", {}, ...row.map((s) => el("li", {}, champIcon(s.champ),
           el("span", {}, el("b", { textContent: champs.get(s.champ)?.name || s.champ }), `${nameOf(s)}, ${ROLE_NAME[s.role]}`)))),
         el("div", { className: "end" }, res, del));
     }));

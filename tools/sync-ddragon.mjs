@@ -4,7 +4,8 @@
  *   node tools/sync-ddragon.mjs           solo quello che manca
  *   node tools/sync-ddragon.mjs --force   riscarica tutto
  *
- * Scrive js/ddragon.js e le immagini in assets/ (icons, tiles, loading).
+ * Scrive js/ddragon.js e le immagini in assets/: tiles e loading un file
+ * per campione, icons.webp un foglio unico.
  * Per convertire le immagini serve ffmpeg.
  */
 import { execFile } from "node:child_process";
@@ -53,7 +54,6 @@ const tile = (id) => `${CDN}/cdn/img/champion/tiles/${OLD_NAME[id] || id}_0.jpg`
 
 const KINDS = [
   // I ritagli tolgono il bordo nero sfumato delle immagini originali.
-  { dir: "assets/icons", url: (id) => `${CDN}/cdn/${version}/img/champion/${id}.png`, filter: "crop=108:108", quality: 82 },
   { dir: "assets/tiles", url: tile, filter: "scale=256:256", quality: 74 },
   { dir: "assets/loading", url: (id) => `${CDN}/cdn/img/champion/loading/${id}_0.jpg`, filter: "crop=iw-20:ih-20", quality: 80 },
 ];
@@ -75,10 +75,21 @@ async function worker(n) {
   }
 }
 await Promise.all(Array.from({ length: 8 }, (_, n) => worker(n)));
+
+// Le icone vanno in un foglio solo, nell'ordine di `list`: un download invece di uno a campione.
+const COLS = 14;
+const icon = (i) => join(tmp, `icon-${String(i).padStart(3, "0")}.png`);
+for (let i = 0; i < list.length; i += 16) {
+  await Promise.all(list.slice(i, i + 16).map(async (c, j) =>
+    writeFile(icon(i + j), Buffer.from(await get(`${CDN}/cdn/${version}/img/champion/${c.id}.png`, "arrayBuffer")))));
+}
+const rows = Math.ceil(list.length / COLS);
+await run("ffmpeg", ["-loglevel", "error", "-y", "-i", join(tmp, "icon-%03d.png"), "-vf", `crop=108:108,tile=${COLS}x${rows}`,
+  "-frames:v", "1", "-c:v", "libwebp", "-quality", "82", "-compression_level", "6", join(root, "assets/icons.webp")]);
 await rm(tmp, { recursive: true });
-console.log(`${done} immagini scaricate`);
+console.log(`${done} immagini e ${list.length} icone scaricate`);
 
 const titles = Object.fromEntries(list.map((c) => [c.id, c.title]));
 await writeFile(join(root, "js/ddragon.js"),
   "// Generato da tools/sync-ddragon.mjs: non modificare a mano.\n" +
-  `window.EloDdragon = ${JSON.stringify({ version, local: true, titles }, null, 1)};\n`);
+  `window.EloDdragon = ${JSON.stringify({ version, local: true, sheet: { cols: COLS, rows }, titles }, null, 1)};\n`);

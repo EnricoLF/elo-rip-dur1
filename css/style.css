@@ -202,12 +202,13 @@ select { cursor: pointer; }
 .tabs small { font-size: 14px; font-weight: 500; color: var(--grey); font-variant-numeric: tabular-nums; }
 .tabs [aria-pressed=true] { background: var(--gold-2); border-color: var(--gold-1); color: var(--black); }
 .tabs [aria-pressed=true] :is(small, svg) { color: inherit; }
+.ico { display: block; background: var(--navy) url(../assets/icons.webp); object-fit: cover; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 12px 8px; }
 .grid button { display: grid; justify-items: center; align-content: start; gap: 5px; padding: 4px 0; border: 0; background: none; font: 500 13px/1.15 "Barlow", sans-serif; }
-.grid img { width: 64px; height: 64px; border: 2px solid var(--gold-2); background: var(--navy); }
+.grid .ico { width: 64px; height: 64px; border: 2px solid var(--gold-2); background-origin: content-box; }
 .grid [aria-pressed=false] { color: var(--grey); }
-.grid [aria-pressed=false] img { border-color: var(--steel); filter: grayscale(1); opacity: .45; }
-.grid button:hover img { opacity: 1; border-color: var(--cyan); }
+.grid [aria-pressed=false] .ico { border-color: var(--steel); filter: grayscale(1); opacity: .45; }
+.grid button:hover .ico { opacity: 1; border-color: var(--cyan); }
 .grid .used span { text-decoration: line-through; }
 
 .games { background: var(--navy); }
@@ -216,7 +217,7 @@ select { cursor: pointer; }
 #games ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 #games ul li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: center; font-size: 13px; line-height: 1.2; color: var(--grey); }
 #games ul b { display: block; color: var(--gold-1); font-size: 15px; }
-#games img { width: 44px; height: 44px; border: 1px solid var(--gold-3); background: var(--black); }
+#games .ico { width: 44px; height: 44px; border: 1px solid var(--gold-3); background-origin: content-box; }
 .end { display: grid; justify-items: end; }
 .end .W { background: var(--teal); border-color: var(--cyan); }
 .end .L { background: #4a1714; border-color: #b3322b; }

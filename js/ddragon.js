@@ -2,6 +2,10 @@
 window.EloDdragon = {
  "version": "16.24.1",
  "local": true,
+ "sheet": {
+  "cols": 14,
+  "rows": 13
+ },
  "titles": {
   "Aatrox": "la lama dei Darkin",
   "Ahri": "la volpe a nove code",
