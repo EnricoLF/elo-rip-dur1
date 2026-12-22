@@ -8,6 +8,7 @@
   const O = window.EloOdds;
   const C = window.EloComp;
   const K = window.EloCoach;
+  const R = window.EloRecall;
   const SHOP = window.EloShop;
   const EYE = window.EloSight;
   const L = window.EloBoard;
@@ -124,7 +125,9 @@
     const buys = new Map(g.us.players.filter((p) => p.id).map((p) => [p.id, SHOP.next({ id: p.id, role: p.role, items: p.items, minute: g.time / 60, foes })]));
     if (EYE) EYE.game(demo ? null : g);
     const jungle = K.hunt(g, sighted(g));
-    const { state: lead, tips } = K.advise(g, us, them, chance, { stake: L.stake, jungle, shop: g.me && buys.get(g.me.id) });
+    const soon = g.next ? Math.min(...[g.next.dragon, g.next.baron].map((t) => t - g.time).filter((t) => t > 0)) : Infinity;
+    const trip = g.me?.id ? SHOP.trip({ ...g.me, minute: g.time / 60, foes, soon }) : null;
+    const { state: lead, tips } = K.advise(g, us, them, chance, { stake: L.stake, jungle, trip });
     if (!demo) follow(g);
     if (g.result) finish(g);
     const question = !demo && g.result && match.question;
@@ -135,9 +138,10 @@
       return tr;
     };
     const first = tips[0];
-    const card = (t) => el("li", {}, el("h3", { textContent: t.title }), el("ul", {}, ...t.options.map((o) => el("li", { textContent: o }))));
+    const card = (t) => el("li", {}, el("h3", { textContent: t.title }), el("ul", {}, ...t.options.map((o) => el("li", { textContent: o }))),
+      t.from ? el("p", { className: "fine" }, "Regole prese da: ", ...t.from.flatMap(([name, href], i) => [i ? ", " : "", el("a", { href, target: "_blank", rel: "noreferrer", textContent: name })]), ".") : "");
     $("liveBody").replaceChildren(question ? el("div", { className: "asked" }, ...question.map(([text, act]) => el("button", { type: "button", className: "ghost", textContent: text, onclick: act }))) : "", el("div", { className: "match" },
-      el("div", {}, g.result ? "" : el("ul", { className: "tips" }, ...tips.map(card)), g.result ? "" : shopping(g, buys)),
+      el("div", {}, g.result ? "" : el("ul", { className: "tips" }, ...tips.map(card)), g.result ? "" : shopping(g, buys, trip)),
       el("div", {},
         g.result || g.time < 180 ? "" : el("div", { className: "odds" }, el("strong", { textContent: Math.round(chance * 100) + "%" }),
           el("span", { textContent: "di vittorie da una situazione così" })),
@@ -147,11 +151,11 @@
         g.result ? "" : jungle ? tracker(jungle) : g.rift && EYE?.can && linked && !demo ? el("div", { className: "tracker" }, el("h3", { textContent: "Minimappa" }), EYE.panel) : "",
         draft ? el("p", { className: "fine", textContent: `La draft dava ${Math.round(draft.p * 100)}%. Danni fisici: voi ${Math.round(us.phys * 100)}%, loro ${Math.round(them.phys * 100)}%.` }) : "")));
     if (!g.result && first) speak(first);
-    if (!demo) inGame(OVER.blocks({ g, tips, shop: g.me && buys.get(g.me.id), jungler: jungle && { name: jungle.p.name, text: whereabouts(jungle), seen: !!jungle.spot?.eye && !!EYE.now() } }));
+    if (!demo) inGame(OVER.blocks({ g, tips, trip, jungler: jungle && { name: jungle.p.name, text: whereabouts(jungle), seen: !!jungle.spot?.eye && !!EYE.now() } }), OVER.board(g));
   }
 
   // Il prossimo acquisto di ognuno. Per chi guarda, anche cosa ci sta con l'oro che ha.
-  function shopping(g, buys) {
+  function shopping(g, buys, trip) {
     const min = g.time / 60;
     const row = (p) => {
       const b = buys.get(p.id);
@@ -161,9 +165,8 @@
       const pace = farm ? (Math.abs(farm.gap) < 5 ? "minion nella media" : `${Math.abs(farm.gap)} minion ${farm.gap > 0 ? "più" : "meno"} del solito`) : "";
       const text = [];
       if (mine && best) {
-        const cart = SHOP.basket(best.id, p.items, g.me.gold);
-        const wait = Math.ceil((best.left - g.me.gold) / SHOP.income({ role: p.role, cs: p.cs, minute: min }));
-        text.push(cart.whole ? `Hai già l'oro: ti costa ${best.left}.` : `Ti mancano ${best.left - g.me.gold} di oro, circa ${wait === 1 ? "un minuto" : wait + " minuti"} a questo ritmo.${cart.buy.length ? ` Intanto: ${cart.buy.map((i) => SHOP.item(i)[0]).join(" e ")}.` : ""}`);
+        const wait = Math.ceil((best.left - g.me.gold) / trip.rate);
+        text.push(trip.whole ? `Hai già l'oro: ti costa ${R.num(best.left)}.` : `Ti mancano ${R.num(best.left - g.me.gold)} di oro, circa ${wait === 1 ? "un minuto" : wait + " minuti"} a questo ritmo.`);
       }
       if (best?.why.length) text.push(best.why.join(", ") + ".");
       const alt = b?.next[1];
@@ -171,6 +174,9 @@
         best ? itemIcon(best.id) : el("i"), el("div", {}, el("b", { textContent: best ? best.name : b ? "Inventario completo" : "Pochi dati" }),
           text.length ? el("span", { textContent: text.map((t) => t[0].toUpperCase() + t.slice(1)).join(" ") }) : alt ? el("span", { textContent: `Oppure ${alt.name}.` }) : ""));
       if (mine) li.className = "me";
+      // Tornando adesso: come spendere tutto l'oro che c'e'.
+      const cart = mine && trip ? [...trip.buy.map((i) => ({ id: i, name: SHOP.item(i)[0], cost: SHOP.cost(i) })), ...(trip.ward ? [trip.ward] : [])] : [];
+      if (cart.length) li.append(el("div", { className: "cart" }, el("span", { textContent: "Tornando adesso" }), ...cart.map((x) => el("span", {}, itemIcon(x.id), x.name)), trip.quick ? el("span", {}, "oppure subito", itemIcon(trip.quick.id), trip.quick.name) : ""));
       return li;
     };
     const list = g.us.players.filter((p) => p.id).sort((a, b) => (b.id === g.me?.id) - (a.id === g.me?.id));
@@ -292,10 +298,10 @@
   const KEEP = "elo-overlay";
   let glass = { can: false, state: "off" };
   let wanted = false;
-  let shown = "[]";
+  let shown = "";
   const NOTE = {
     opening: "Apro il riquadro.",
-    on: "In partita tieni premuto Tab: i consigli compaiono a sinistra e spariscono quando lo lasci. Il gioco deve essere a schermo intero senza bordi. Riot non ha approvato quest'app: il rischio per l'account è di chi gioca.",
+    on: "In partita tieni premuto Tab: a sinistra compaiono i consigli, sul tabellone l'oro speso in oggetti da ognuno, e tutto sparisce quando lo lasci. Il gioco deve essere a schermo intero senza bordi. Riot non ha approvato quest'app: il rischio per l'account è di chi gioca.",
     error: "Windows non ha aperto il riquadro. Il motivo è scritto nella finestra nera di Avvia.bat. Puoi riprovare con il bottone.",
   };
   async function ask(body) {
@@ -318,11 +324,11 @@
     try { localStorage.setItem(KEEP, on ? "1" : ""); } catch { /* vale per questa volta */ }
     ask({ on }).then(() => { if (state?.game) render(); });
   }
-  function inGame(blocks) {
-    const text = JSON.stringify(blocks);
+  function inGame(blocks, board = null) {
+    const text = JSON.stringify([blocks, board]);
     if (!wanted || text === shown) return;
     shown = text;
-    ask({ blocks });
+    ask({ blocks, board });
   }
   $("overlay").onclick = () => wantOverlay(!wanted);
 

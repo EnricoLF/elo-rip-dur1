@@ -13,6 +13,7 @@
   const C = node ? require("./comp.js") : root.EloComp;
   const SHOP = node ? require("./shop.js") : root.EloShop;
   const B = node ? require("./builds.js") : root.EloBuilds;
+  const R = node ? require("./recall.js") : root.EloRecall;
 
   const POSITION = { TOP: "top", JUNGLE: "jungle", MIDDLE: "mid", BOTTOM: "adc", UTILITY: "support" };
   const flat = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -45,8 +46,9 @@
     const ourTeam = meRaw?.team || "ORDER";
 
     const build = (team) => {
-      const rows = list.filter((p) => p.team === team).map((p) => ({
-        raw: p, id: championId(p, champs), role: POSITION[String(p.position).toUpperCase()] || "",
+      const rows = list.filter((p) => p.team === team).map((p, row) => ({
+        // row: la riga sul tabellone, che nelle personalizzate non segue i ruoli.
+        raw: p, row, id: championId(p, champs), role: POSITION[String(p.position).toUpperCase()] || "",
         k: p.scores?.kills || 0, d: p.scores?.deaths || 0, a: p.scores?.assists || 0, cs: p.scores?.creepScore || 0,
         level: p.level || 1, dead: !!p.isDead, back: p.isDead ? Math.max(0, p.respawnTimer || 0) : 0,
         items: (p.items || []).map((i) => i.itemID),
@@ -73,7 +75,7 @@
     };
     const other = (s) => (s === us ? them : us);
     for (const s of [us, them]) {
-      Object.assign(s, { towers: 0, dragons: 0, baron: -1, elder: -1, open: new Map() });
+      Object.assign(s, { towers: 0, dragons: 0, baron: -1, elder: -1, herald: -1, open: new Map() });
       s.kills = s.players.reduce((n, p) => n + p.k, 0);
       s.cs = s.players.reduce((n, p) => n + p.cs, 0);
       s.level = s.players.length ? s.players.reduce((n, p) => n + p.level, 0) / s.players.length : 0;
@@ -106,6 +108,8 @@
       } else if (e.EventName === "BaronKill") {
         lastBaron = e.EventTime;
         if (by) by.baron = e.EventTime;
+      } else if (e.EventName === "HeraldKill") {
+        if (by) by.herald = e.EventTime;
       } else if (e.EventName === "GameEnd") {
         result = e.Result === "Win" ? "W" : "L";
       }
@@ -120,7 +124,7 @@
       dragon: lastDragon < 0 ? 300 : lastDragon + (soul ? 360 : 300),
       baron: lastBaron < 0 ? 1200 : lastBaron + 360,
     } : null;
-    const me = meRaw ? { ...us.players.find((p) => p.raw === meRaw), gold: Math.floor(raw.activePlayer?.currentGold || 0) } : null;
+    const me = meRaw ? { ...us.players.find((p) => p.raw === meRaw), gold: Math.floor(raw.activePlayer?.currentGold || 0), hp: raw.activePlayer?.hp ?? null } : null;
     return { time, us, them, me, rift, classic, soul, next, result, hunter, spot, blue: ourTeam === "ORDER" };
   }
 
@@ -183,11 +187,11 @@
    * p: probabilita' di vincere adesso.
    * stake: quanto conta ogni obiettivo (js/board.js), solo per ordinare i consigli:
    * comprende anche lo scontro appena vinto, quindi non si dice; jungle: da hunt();
-   * shop: il prossimo acquisto di chi guarda, da js/shop.js.
+   * trip: cosa comprerebbe chi guarda tornando adesso, da js/shop.js.
    * Ogni consiglio ha un `id` stabile, cosi' non lampeggia a ogni lettura,
    * e piu' opzioni tra cui scegliere.
    */
-  function advise(g, us, them, p, { stake = {}, jungle = null, shop = null } = {}) {
+  function advise(g, us, them, p, { stake = {}, jungle = null, trip = null } = {}) {
     const min = g.time / 60;
     const state = lead(p);
     const tips = [];
@@ -323,18 +327,21 @@
       ]);
     }
 
+    // In corsia: quando tornare, e cosa fare prima con l'ondata.
+    const back = R.plan({ g, trip, jungle });
+    if (back) tips.push({ weight: back.weight, id: `back-${back.kind}-${trip.goal.id}`, title: back.title, options: back.options, from: back.from });
+
     // Oggetti: cosa si puo' finire adesso, e se conviene farlo prima di un obiettivo.
-    const goal = shop?.next[0];
-    if (goal && g.me && min > 3) {
-      const cart = SHOP.basket(goal.id, g.me.items, g.me.gold);
-      const names = cart.buy.map((i) => SHOP.item(i)[0]).join(" e ");
+    const goal = trip?.goal;
+    if (goal && !back && min > 3) {
+      const names = trip.buy.map((i) => SHOP.item(i)[0]).join(" e ");
       const reason = goal.why.length ? `${goal.name}: ${goal.why.join(", ")}.` : "";
       const soon = g.next ? Math.min(...[g.next.dragon, g.next.baron].map((t) => t - g.time).filter((t) => t > 25)) : Infinity;
       const rush = soon < 110 ? `L'obiettivo nasce tra ${Math.round(soon / 5) * 5} secondi: compra e poi vacci.` : "";
-      if (cart.whole) add(g.me.dead ? 79 : rush ? 65 : 57, `buy-${goal.id}`, g.me.dead ? `Compra ${goal.name}` : `Puoi finire ${goal.name}`, [
-        g.me.dead ? `Hai ${g.me.gold} di oro, ne bastano ${goal.left}.` : `Ti costa ${goal.left} e hai ${g.me.gold}: spingi l'ondata e torna in base.`, rush, reason]);
+      if (trip.whole) add(g.me.dead ? 79 : rush ? 65 : 57, `buy-${goal.id}`, g.me.dead ? `Compra ${goal.name}` : `Puoi finire ${goal.name}`, [
+        g.me.dead ? `Hai ${R.num(g.me.gold)} di oro, ne bastano ${R.num(goal.left)}.` : `Ti costa ${R.num(goal.left)} e hai ${R.num(g.me.gold)}: spingi l'ondata e torna in base.`, rush, reason]);
       else if (names && (g.me.dead || g.me.gold >= (min > 25 ? 1800 : 1200))) add(g.me.dead ? 75 : 50, `part-${goal.id}`, `${g.me.dead ? "Compra" : "Puoi comprare"} ${names}`, [
-        `Porta a ${goal.name}: poi ti mancano ${cart.left} di oro.`, rush, reason]);
+        `Porta a ${goal.name}: poi ti mancano ${R.num(trip.left - trip.rest)} di oro.`, rush, reason]);
     }
     // Chi resta indietro con i minion rispetto a chi gioca lo stesso campione.
     const slow = min > 6 && min < 26 ? g.us.players.filter((p) => p.role !== "support").map((p) => ({ p, f: SHOP.farm({ id: p.id, role: p.role, cs: p.cs, minute: min }) }))

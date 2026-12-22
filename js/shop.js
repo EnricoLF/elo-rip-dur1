@@ -138,26 +138,74 @@
     return { next: early ? boots : main, after: early ? main : boots, boots: !!early, done, due: early ? t.b[0] : t[key]?.[0] ?? null, view };
   }
 
-  // Con l'oro che si ha adesso: l'oggetto intero, o i pezzi piu' grossi che ci stanno.
+  // La ricetta come albero: cosa si ha gia', e quanto manca per chiudere ogni pezzo.
+  function tree(id, bag, top = true) {
+    const at = top ? -1 : bag.indexOf(id);
+    if (at >= 0) { bag.splice(at, 1); return { id, owned: true, left: 0, have: cost(id), kids: [] }; }
+    const kids = (item(id)?.[2] || []).map((k) => tree(k, bag, false));
+    const have = kids.reduce((n, k) => n + k.have, 0);
+    return { id, owned: false, left: Math.max(0, cost(id) - have), have, kids };
+  }
+  const used = (n) => (n.owned ? [n.id] : n.kids.flatMap(used));
+  // Tutti i modi di comprare qualcosa per quel pezzo: intero, a parti, o niente.
+  function ways(n, gold) {
+    if (n.owned) return [{ cost: 0, buy: [], gone: [] }];
+    let parts = [{ cost: 0, buy: [], gone: [] }];
+    for (const k of n.kids) parts = parts.flatMap((a) => ways(k, gold - a.cost).map((b) => ({ cost: a.cost + b.cost, buy: [...a.buy, ...b.buy], gone: [...a.gone, ...b.gone] })));
+    return n.left <= gold ? [...parts, { cost: n.left, buy: [n.id], gone: used(n) }] : parts;
+  }
+  // I ciondoli non occupano un posto dell'inventario.
+  const TRINKET = new Set([3330, 3340, 3363, 3364, 3348]);
+  const after = (bag, w) => { const left = bag.slice(); for (const g of w.gone) left.splice(left.indexOf(g), 1); return [...left, ...w.buy]; };
+  const fits = (bag) => bag.filter((i) => !TRINKET.has(i)).length <= 6;
+
+  /*
+   * Con l'oro che si ha adesso: l'oggetto intero, oppure i pezzi che ne spendono di
+   * piu'. A parita' (50 di oro) vince il pezzo piu' grosso, poi chi occupa meno posti.
+   */
   function basket(target, items, gold) {
     const bag = items.map((i) => UPGRADED[i] || i);
-    const r = recipe(target, bag);
-    if (gold >= r.left) return { whole: true, buy: [target], spent: r.left, left: 0 };
-    const buy = [];
-    let money = gold;
-    for (let guard = 0; guard < 6; guard++) {
-      const now = recipe(target, bag);
-      const best = now.missing.filter((m) => m.cost > 0 && m.cost <= money).sort((a, b) => b.cost - a.cost)[0];
-      if (!best) break;
-      // Comprando un pezzo composto spariscono quelli che lo formano.
-      for (const p of item(best.id)[2]) { const at = bag.indexOf(p); if (at >= 0) bag.splice(at, 1); }
-      bag.push(best.id);
-      buy.push(best.id);
-      money -= best.cost;
+    const root = tree(target, bag.slice());
+    const all = ways(root, gold);
+    const big = (w) => Math.max(0, ...w.buy.map(cost));
+    const room = all.filter((w) => fits(after(bag, w)));
+    const list = room.length ? room : all;
+    const whole = gold >= root.left ? all[all.length - 1] : null;
+    const most = Math.max(...list.map((w) => w.cost));
+    const best = whole || list.filter((w) => w.cost >= most - 50).sort((a, b) => big(b) - big(a) || b.cost - a.cost || a.buy.length - b.buy.length)[0];
+    return { whole: !!whole, buy: best.buy.slice().sort((a, b) => cost(b) - cost(a)), spent: best.cost, left: root.left - best.cost, bag: after(bag, best) };
+  }
+
+  const WARD = { id: 2055, name: "Lume di controllo", cost: 75 };
+  /*
+   * Cosa comprare tornando in base adesso. Prima l'oggetto consigliato; quello che
+   * avanza va sugli stivali, sull'oggetto dopo se il primo e' finito, e in fondo su
+   * un lume di controllo. Un oggetto alla volta: niente pezzi sparsi.
+   * soon: secondi al prossimo obiettivo. Se li' l'oggetto non si finisce ma un altro
+   * dei consigliati si', lo dice in `quick`.
+   */
+  function trip({ id, role, items = [], gold = 0, minute = 0, cs = 0, foes = [], soon = Infinity }) {
+    const plan = next({ id, role, items, minute, foes });
+    const goal = plan?.next[0];
+    if (!goal) return null;
+    const cart = basket(goal.id, items, gold);
+    const buy = cart.buy.slice();
+    let rest = gold - cart.spent;
+    const more = cart.whole ? next({ id, role, items: cart.bag, minute, foes })?.next[0] : plan.after[0];
+    const boots = more && bootsIds.has(more.id);
+    if (more && rest >= 300 && (cart.whole || boots || bootsIds.has(goal.id))) {
+      const extra = basket(more.id, cart.bag, rest);
+      buy.push(...extra.buy);
+      rest -= extra.spent;
     }
-    // Se un pezzo e' finito dentro un altro, resta solo quello grande.
-    const kept = buy.filter((b, i) => bag.includes(b) && buy.indexOf(b) === i);
-    return { whole: false, buy: kept, spent: gold - money, left: recipe(target, bag).left };
+    const rate = income({ role, cs, minute });
+    const quick = !cart.whole && soon <= 120 ? [plan.next[1], plan.after[0]].find((x) => x && x.total >= 900 && x.left <= gold) || null : null;
+    return {
+      goal, alt: plan.next[1] || null, whole: cart.whole, buy, spent: gold - rest, left: cart.left, rest,
+      ward: rest >= WARD.cost && !items.includes(WARD.id) ? WARD : null,
+      // Quanto manca a finire l'oggetto, dopo questa spesa, al ritmo di sempre.
+      minutes: cart.whole ? 0 : Math.max(0, (cart.left - rest) / rate), rate, quick,
+    };
   }
 
   /* ---------- ritmo ---------- */
@@ -205,7 +253,7 @@
     return { start: one("s"), boots: one("b"), steps };
   }
 
-  const api = { next, basket, path, threat, farm, income, recipe, item, cost, worth };
+  const api = { next, basket, trip, path, threat, farm, income, recipe, item, cost, worth };
   if (node) module.exports = api;
   else root.EloShop = api;
 })(this);

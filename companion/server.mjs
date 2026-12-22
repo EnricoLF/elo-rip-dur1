@@ -96,8 +96,9 @@ export function trimSession(s) {
 
 export function trimGame(raw) {
   const a = raw.activePlayer || {};
+  const { currentHealth: hp, maxHealth: full } = a.championStats || {};
   return {
-    activePlayer: { riotId: a.riotId, riotIdGameName: a.riotIdGameName, summonerName: a.summonerName, currentGold: a.currentGold, level: a.level },
+    activePlayer: { riotId: a.riotId, riotIdGameName: a.riotIdGameName, summonerName: a.summonerName, currentGold: a.currentGold, level: a.level, hp: full > 0 ? Math.round((100 * hp) / full) : undefined },
     allPlayers: (raw.allPlayers || []).map((p) => ({
       championName: p.championName, rawChampionName: p.rawChampionName, riotId: p.riotId, riotIdGameName: p.riotIdGameName,
       summonerName: p.summonerName, team: p.team, position: p.position, level: p.level, isDead: p.isDead, respawnTimer: p.respawnTimer,
@@ -192,7 +193,7 @@ export function serve({ port, tries = 10, over = overlay() }) {
         const ask = await posted(req);
         if (ask.on === true) over.start(mine);
         else if (ask.on === false) over.stop();
-        if (ask.blocks) over.show(ask.blocks);
+        if (ask.blocks) over.show(ask.blocks, ask.board);
       } catch { res.writeHead(400).end(); return; }
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ can: over.can, state: over.state }));
       return;

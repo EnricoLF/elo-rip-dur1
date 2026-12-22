@@ -68,6 +68,45 @@ test("con poco oro compra i pezzi giusti, mai piu' di quanto si ha", () => {
   }
 });
 
+test("i pezzi scelti spendono piu' oro possibile, e a parita' vince il piu' grosso", () => {
+  const names = (c) => c.buy.map((i) => S.item(i)[0]);
+  // Frammento d'infinito: M.C. Spada 1300, Piccone 875, Mantello d'agilita' 600.
+  // Prendendo sempre il pezzo piu' caro con 1500 di oro ne restavano in tasca 200.
+  assert.deepEqual(names(S.basket(3031, [], 1500)), ["Piccone", S.item(1018)[0]]);
+  assert.equal(S.basket(3031, [], 1500).spent, 1475);
+  assert.deepEqual(names(S.basket(3031, [], 1300)), ["M.C. Spada"]);
+  assert.deepEqual(names(S.basket(3031, [1037, 1018], 1300)), ["M.C. Spada"]);
+  // Per ogni oggetto e ogni somma: mai peggio di qualunque altro modo di spendere.
+  for (const id of [3031, 6655, 3078, 3071, 3157, 6676]) for (let gold = 300; gold < 3200; gold += 70) {
+    const c = S.basket(id, [], gold);
+    assert.ok(c.spent <= gold);
+    assert.equal(c.spent + c.left, S.recipe(id, []).left);
+    if (!c.whole) assert.equal(c.left, S.recipe(id, c.bag).left, `${id} con ${gold}`);
+    for (const m of S.recipe(id, []).missing) if (m.cost <= gold) assert.ok(c.spent >= m.cost - 50 || c.whole, `${id} con ${gold}`);
+  }
+  // Con l'inventario quasi pieno si sceglie il pezzo unico, non due.
+  const full = [1036, 1036, 1036, 2003, 2031, 3340];
+  assert.equal(S.basket(3031, full, 1500).buy.length, 1);
+});
+
+test("quello che avanza va su stivali, oggetto dopo o lume di controllo", () => {
+  const go = (o) => S.trip({ id: "Caitlyn", role: "adc", minute: 8, cs: 60, foes: [], ...o });
+  assert.equal(go({ id: "Nessuno" }), null);
+  for (let gold = 0; gold < 5000; gold += 90) for (const items of [[1055], [1055, 1001, 1037], [1055, 3006]]) {
+    const t = go({ gold, items });
+    assert.equal(t.spent + t.rest, gold);
+    assert.ok(t.spent >= S.basket(t.goal.id, items, gold).spent);
+    assert.equal(!!t.ward, t.rest >= 75);
+    assert.ok(t.whole ? t.minutes === 0 : t.minutes >= 0);
+  }
+  assert.equal(go({ gold: 400, items: [1055, 2055] }).ward, null);
+  // Prima di un obiettivo, se l'oggetto non si finisce ma gli stivali si', lo dice.
+  const base = go({ gold: 1150, items: [1055], minute: 3 });
+  const late = go({ gold: 1150, items: [1055], minute: 3, soon: 90 });
+  assert.equal(base.quick, null);
+  assert.ok(!late.whole && late.quick.left <= 1150);
+});
+
 test("i minion si confrontano con chi gioca lo stesso campione", () => {
   const f = S.farm({ id: "Ahri", role: "mid", cs: 60, minute: 10 });
   assert.ok(f.usual > 70 && f.usual < 90 && f.gap === 60 - f.usual);

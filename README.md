@@ -56,16 +56,26 @@ Su Mac, o se Node.js c'è già: `npm run live`. Se il gioco è in una cartella i
 
 ### Sopra il gioco, con Tab
 
-Il bottone **Mostra in gioco con Tab** apre un riquadro sopra il gioco. Si vede solo mentre tieni premuto Tab, a sinistra del tabellone: i due consigli più importanti, il prossimo acquisto, la differenza di oro e il jungler nemico. La scelta resta salvata: dalla partita dopo parte da solo.
+Il bottone **Mostra in gioco con Tab** apre un riquadro sopra il gioco. Si vede solo mentre tieni premuto Tab. A sinistra del tabellone ci sono i due consigli più importanti, cosa comprare con le icone degli oggetti e il jungler nemico. Sul tabellone c'è l'oro speso in oggetti: quello di ogni giocatore, la differenza tra i due di ogni riga e il totale delle squadre in alto. La scelta resta salvata: dalla partita dopo parte da solo.
 
 - Solo Windows, con l'app aperta da `Avvia.bat`, la pagina aperta e il gioco **a schermo intero senza bordi**.
 - I clic passano attraverso e il gioco non perde mai il fuoco. Con Alt+Tab, o fuori dalla partita, non compare.
-- La differenza di oro è una stima dal prezzo degli oggetti sul tabellone, perché il gioco dice alle app solo l'oro in tasca di chi gioca.
+- L'oro è una stima dal prezzo degli oggetti sul tabellone, perché il gioco dice alle app solo l'oro in tasca di chi gioca.
+- Le posizioni sul tabellone sono prese da uno screenshot a 1920×1080 e crescono con l'altezza dello schermo. Se nelle opzioni si cambia la grandezza dell'interfaccia o del tabellone, i numeri possono finire fuori posto.
+- Le righe seguono l'ordine in cui il gioco elenca i giocatori. Accanto a ogni numero c'è la faccia del campione: se non è quella della riga, vale la faccia. Quando davanti non c'è il tuo avversario di corsia, la differenza con lui è scritta a sinistra.
 - È una finestra di Windows separata: non entra nel processo del gioco, non ne legge la memoria e non preme tasti. Dei tasti guarda solo Tab e Alt. La compila al momento PowerShell da `companion/Overlay.cs`, senza scaricare niente. Se l'antivirus la blocca, il resto dell'app funziona lo stesso.
 
 **Il rischio.** Riot scrive agli sviluppatori che le [sovrapposizioni basate sulle sue API](https://www.riotgames.com/en/DevRel/vanguard-faq) dovrebbero continuare a funzionare, ma non garantisce niente e non pubblica una lista di app ammesse. Chiede anche di registrare le app come questa sul suo [portale](https://developer.riotgames.com). Una finestra trasparente ai clic sopra il gioco è anche il modo in cui lavorano alcuni programmi vietati: non ci risultano punizioni per riquadri come questo, ma non possiamo escluderle.
 
 Per vedere tutto il resto senza il client c'è **Guarda una partita finta**.
+
+### Quando tornare in base
+
+Dal 2:30 al 14', per chi gioca in corsia, i consigli dicono se è il momento del recall e cosa fare prima con l'ondata: pusharla, spingerla piano per farne arrivare una doppia, o freezarla. Contano la vita, l'oro e cosa ci si compra, livelli, oggetti e minion rispetto all'avversario, chi è a terra, dove si è visto il loro jungler, il drago, l'Araldo e l'ondata col cannone.
+
+- **La spesa.** Se l'oggetto intero non ci sta, si scelgono i pezzi che usano più oro. Quello che avanza va su stivali, oggetto dopo o un lume di controllo.
+- **Quello che il gioco non dice.** Dove si trova l'ondata e quanta vita ha la torre non arrivano alle app: per questo c'è sempre un'alternativa con il "se", e il rischio per la torre è una stima.
+- **Da dove vengono le regole.** Dalle guide di [MetaBot](https://metabot.gg/en/league/guides/when-to-recall-back-timing-economy), [Dignitas](https://dignitas.gg/articles/blogs/League-of-Legends/14101/surfs-up-a-definitive-guide-to-wave-management-in-league-of-legends), [Mobalytics](https://mobalytics.gg/lol/guides/5-best-recall-timers) e [mid.gg](https://mid.gg/guides/wave-management), lette negli estratti di un motore di ricerca e non per intero. Ogni consiglio nella pagina porta il link alle sue. Le soglie (35% di vita, 60 secondi dal drago, quanto vantaggio serve) sono scelte nostre: non sono state misurate sulle partite.
 
 ### Regole di Riot
 
@@ -137,6 +147,7 @@ npm run sync
 | `js/comp.js` | Lettura di una composizione: piano, sinergie, danni |
 | `js/odds.js`, `js/advisor.js` | Stima di vittoria; scelte e ban consigliati |
 | `js/shop.js` | Oggetti, spesa con l'oro che si ha, ritmo dei minion |
+| `js/recall.js` | Quando tornare in base e cosa fare prima con l'ondata |
 | `js/coach.js` | Lettura di una partita in corso, jungler avvistato e consigli |
 | `js/stats.js`, `js/board.js`, `js/damage.js`, `js/builds.js` | I numeri, generati da `tools/stats/` |
 | `js/app.js` | Interfaccia e animazioni |

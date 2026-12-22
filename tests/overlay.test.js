@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 const { CHAMPIONS } = require("../js/champions.js");
+const B = require("../js/builds.js");
 const C = require("../js/comp.js");
 const Demo = require("../js/demo.js");
 const K = require("../js/coach.js");
@@ -17,11 +18,11 @@ const US = team("Malphite", "Diana", "Yasuo", "MissFortune", "Leona");
 const THEM = team("Darius", "LeeSin", "Ahri", "Caitlyn", "Soraka");
 const frames = Demo.script({ us: US, them: THEM, champs, keyOf: (id) => id, bans: [] }).filter((f) => f.state.game).map((f) => f.state.game);
 const read = (i) => K.read(structuredClone(frames.at(i)), champs);
-const shopOf = (g) => SHOP.next({ id: g.me.id, role: g.me.role, items: g.me.items, minute: g.time / 60, foes: [] });
+const tripOf = (g, more) => SHOP.trip({ ...g.me, minute: g.time / 60, foes: [], ...more });
 
 /* ---------- cosa si legge ---------- */
 
-test("il riquadro dice due consigli, l'acquisto, l'oro e il jungler", () => {
+test("il riquadro dice due consigli, l'acquisto con le icone e il jungler", () => {
   const g = read(1);
   const tips = [
     { id: "down-2", title: "Sono in due a terra", options: ["Torre in mid.", "Drago: è vivo adesso.", "c", "d"] },
@@ -29,37 +30,58 @@ test("il riquadro dice due consigli, l'acquisto, l'oro e il jungler", () => {
     { id: "dragon", title: "Drago tra 60 secondi", options: ["Spingete mid.", "altro"] },
     { id: "farm-X", title: "di troppo", options: ["y"] },
   ];
-  const out = O.blocks({ g, tips, shop: shopOf(g), jungler: { name: "Lee Sin", text: "Visto in top.", seen: true } });
+  const trip = tripOf(g, { gold: 1000, items: [1055, 3006] });
+  const out = O.blocks({ g, tips, trip, jungler: { name: "Lee Sin", text: "Visto in top.", seen: true } });
   assert.deepEqual(out[0], { tone: "first", title: "Sono in due a terra", lines: ["Torre in mid.", "Drago: è vivo adesso.", "c"] });
   assert.deepEqual(out[1], { tone: "", title: "Drago tra 60 secondi", lines: ["Spingete mid."] });
-  assert.match(out[2].title, /^Compra: /);
-  assert.match(out[2].lines[0], /^(Hai già l'oro: costa|Ti mancano) [\d.]+/);
-  assert.match(out[3].title, /^Oro speso, squadra: /);
-  assert.deepEqual(out[4], { tone: "alert", title: "Jungler: Lee Sin", lines: ["Visto in top."] });
-  assert.equal(out.length, 5);
+  // Ogni oggetto ha la sua icona: il posto nel foglio, nell'ordine di builds.js.
+  const shelf = Object.keys(B.items);
+  assert.equal(out[2].title.text, `Prossimo: ${trip.goal.name}`);
+  assert.equal(shelf[out[2].title.icon], String(trip.goal.id));
+  assert.match(out[2].lines[0], /^Ti mancano [\d.]+ di oro dopo questa spesa:$/);
+  assert.deepEqual(trip.buy.map((id, i) => shelf[out[2].lines[i + 1].icon] === String(id)), trip.buy.map(() => true));
+  assert.deepEqual(out[3], { tone: "alert", title: "Jungler: Lee Sin", lines: ["Visto in top."] });
+  assert.equal(out.length, 4);
   // Se il jungler e' gia' il primo consiglio, non si ripete sotto.
   const once = O.blocks({ g, tips: [{ id: "jg-300", title: "Lee Sin visto in top", options: ["z"] }], jungler: { name: "Lee Sin", text: "t" } });
   assert.equal(once.filter((b) => /Lee Sin/.test(b.title)).length, 1);
+  // Il recall c'e' anche quando sarebbe il terzo consiglio; la spesa sta gia' nel suo blocco.
+  const back = O.blocks({ g, tips: [tips[0], tips[2], { id: "back-push-1", title: "Recall", options: ["Pusha.", "Spesa: Piccone.", "Se invece."] }] });
+  assert.deepEqual(back[1], { tone: "", title: "Recall", lines: ["Pusha.", "Se invece."] });
 });
 
 test("a partita finita, o senza partita, il riquadro resta vuoto", () => {
   assert.deepEqual(O.blocks({ g: null }), []);
+  assert.equal(O.board(null), null);
   assert.deepEqual(O.blocks({ g: read(-1), tips: [{ id: "a", title: "a", options: [] }] }), []);
+  assert.equal(O.board(read(-1)), null);
   // Da soli, senza avversari ne' consigli: nessun errore e nessuna differenza inventata.
   const g = read(1);
   g.them.players = [];
   assert.deepEqual(O.blocks({ g }), []);
+  assert.equal(O.board(g), null);
 });
 
-test("la differenza di oro conta gli oggetti di tutti, anche quelli evoluti", () => {
-  const g = read(1);
-  for (const p of [...g.us.players, ...g.them.players]) p.items = [];
-  g.me.items = [3040];                                                    // Abbraccio serafico, 2900
-  g.us.players.find((p) => p.role === g.me.role).items = [3040];
-  g.them.players.find((p) => p.role === g.me.role).items = [3172, 2003];  // stivali migliorati, 1100, e una pozione
-  g.them.players.find((p) => p.role === "support").items = [3865];        // 400
-  assert.deepEqual(O.gold(g), { team: 1400, lane: 1800, foe: "Ahri" });
-  assert.deepEqual(O.blocks({ g }).at(-1), { tone: "", title: "Oro speso, squadra: +1.400", lines: ["Tu contro Ahri: +1.800."] });
+test("l'oro sul tabellone segue le righe del gioco, non i ruoli", () => {
+  const raw = structuredClone(frames.at(1));
+  const items = (name, ...ids) => { raw.allPlayers.find((p) => p.riotIdGameName === name).items = ids.map((itemID) => ({ itemID })); };
+  for (const p of raw.allPlayers) p.items = [];
+  items("us-mid", 3040);              // Abbraccio serafico, 2900
+  items("them-mid", 3172, 2003);      // stivali migliorati, 1100, e una pozione che non conta
+  items("them-support", 3865);        // 400
+  const g = () => K.read(structuredClone(raw), champs);
+  const flat = (b) => b.rows.map((r) => [r.us?.text, r.lead, r.them?.text].join(" "));
+  assert.deepEqual([O.board(g()).us, O.board(g()).them, O.board(g()).lead], ["2.900", "1.500", "+1.400"]);
+  assert.deepEqual(flat(O.board(g())), ["0 pari 0", "0 pari 0", "2.900 +1.800 1.100", "0 pari 0", "0 -400 400"]);
+  assert.deepEqual(O.blocks({ g: g() }), []);
+  // In personalizzata chi gioca mid puo' stare nella prima riga, davanti a un top.
+  const at = raw.allPlayers.findIndex((p) => p.riotIdGameName === "us-mid");
+  raw.allPlayers.unshift(...raw.allPlayers.splice(at, 1));
+  assert.deepEqual(flat(O.board(g())), ["2.900 +2.900 0", "0 pari 0", "0 -1.100 1.100", "0 pari 0", "0 -400 400"]);
+  assert.deepEqual(O.blocks({ g: g() }), [{ tone: "", title: "Oro contro Ahri: +1.800", lines: [] }]);
+  // Uno solo di qua: la riga resta, senza differenza.
+  raw.allPlayers = raw.allPlayers.filter((p) => p.team === "CHAOS" || p.riotIdGameName === "us-mid");
+  assert.deepEqual(flat(O.board(g())).slice(0, 2), ["2.900 +2.900 0", "  0"]);
 });
 
 /* ---------- dal programma alla finestra ---------- */
@@ -89,7 +111,13 @@ test("il testo per la finestra sta in una riga, senza caratteri che la rompano",
   const { encode } = await load();
   assert.equal(encode([{ tone: "first", title: "Drago\u001e è\nvivo", lines: ["a\u001fb", "", "c"] }, { title: "" }, null, { title: "Due" }]), "first\u001fDrago è vivo\u001fa b\u001fc\u001e\u001fDue");
   assert.equal(encode("no"), "");
-  assert.ok(encode(Array(50).fill({ title: "x".repeat(9000), lines: Array(50).fill("y".repeat(9000)) })).length < 7000);
+  // Icone e oro sul tabellone.
+  assert.equal(encode([{ title: { icon: 12, text: "Compra" }, lines: [{ icon: null, text: "a" }, { icon: -1, text: "b" }, { icon: "1\u001e", text: "c" }, { icon: 3 }] }]), "\u001f12\u001dCompra\u001fa\u001fb\u001fc");
+  const board = { us: "2.900", them: "1.500", lead: "+1.400", rows: [{ us: { icon: 5, text: "2.900" }, lead: "+1.800", them: { icon: 7, text: "1.100" } }, { us: null, lead: "", them: { text: "0" } }] };
+  assert.equal(encode([], board), "board\u001f2.900\u001f1.500\u001f+1.400\u001f5\u001d2.900\u001d+1.800\u001d1.100\u001d7\u001f\u001d\u001d\u001d0\u001d");
+  // Un blocco non puo' spacciarsi per il tabellone.
+  assert.equal(encode([{ tone: "board", title: "x" }], { rows: "no" }), "\u001fx");
+  assert.ok(encode(Array(50).fill({ title: "x".repeat(9000), lines: Array(50).fill("y".repeat(9000)) })).length < 11000);
 });
 
 test("la finestra si apre su richiesta, riceve gli aggiornamenti e si chiude", async () => {

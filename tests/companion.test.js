@@ -51,11 +51,13 @@ test("segue il client dalla selezione alla fine, leggendo e basta", async () => 
     await until(() => seen.at(-1)?.client);
     Object.assign(lol.now, { phase: "ChampSelect", session: SESSION });
     await until(() => seen.at(-1)?.select?.us.length === 2);
-    Object.assign(lol.now, { phase: "InProgress", session: null, game: { activePlayer: { currentGold: 5, championStats: {} }, allPlayers: [{ championName: "Garen", runes: {}, items: [{ itemID: 1, price: 3 }] }], events: { Events: [] }, gameData: { gameTime: 3 } } });
+    Object.assign(lol.now, { phase: "InProgress", session: null, game: { activePlayer: { currentGold: 5, championStats: { currentHealth: 333.3, maxHealth: 900, armor: 40 } }, allPlayers: [{ championName: "Garen", runes: {}, items: [{ itemID: 1, price: 3 }] }], events: { Events: [] }, gameData: { gameTime: 3 } } });
     await until(() => seen.at(-1)?.game);
     const { game } = seen.at(-1);
     assert.deepEqual(game.allPlayers[0].items, [{ itemID: 1 }]);
+    // Della scheda di chi gioca passa solo la vita, in percentuale.
     assert.equal(game.activePlayer.championStats, undefined);
+    assert.equal(game.activePlayer.hp, 37);
     assert.equal(game.allPlayers[0].runes, undefined);
     assert.deepEqual([...new Set(lol.asked)].sort(), ["GET /liveclientdata/allgamedata", "GET /lol-champ-select/v1/session", "GET /lol-gameflow/v1/gameflow-phase"]);
   } finally { stop(); lol.close(); }

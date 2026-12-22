@@ -5,7 +5,7 @@
  *   node tools/sync-ddragon.mjs --force   riscarica tutto
  *
  * Scrive js/ddragon.js e le immagini in assets/: tiles e loading un file
- * per campione, icons.webp e items.webp (oggetti) un foglio unico.
+ * per campione, icons.webp e items.webp (oggetti) un foglio unico; items.jpg e faces.jpg per il riquadro.
  * Per convertire le immagini serve ffmpeg.
  */
 import { execFile } from "node:child_process";
@@ -97,6 +97,9 @@ for (let i = 0; i < kitIds.length; i += 16) {
 const kitRows = Math.ceil(kitIds.length / COLS);
 await run("ffmpeg", ["-loglevel", "error", "-y", "-i", join(tmp, "item-%03d.png"), "-vf", `scale=64:64,tile=${COLS}x${kitRows}`,
   "-frames:v", "1", "-c:v", "libwebp", "-quality", "80", "-compression_level", "6", join(root, "assets/items.webp")]);
+// Gli stessi due fogli, piccoli e in jpg, per il riquadro in gioco: il disegno di Windows non legge il webp.
+await run("ffmpeg", ["-loglevel", "error", "-y", "-i", join(tmp, "item-%03d.png"), "-vf", `scale=48:48,tile=${COLS}x${kitRows}`, "-frames:v", "1", "-q:v", "3", join(root, "assets/items.jpg")]);
+await run("ffmpeg", ["-loglevel", "error", "-y", "-i", join(tmp, "icon-%03d.png"), "-vf", `crop=108:108,scale=32:32,tile=${COLS}x${rows}`, "-frames:v", "1", "-q:v", "3", join(root, "assets/faces.jpg")]);
 await rm(tmp, { recursive: true });
 console.log(`${done} immagini e ${list.length} icone scaricate`);
 

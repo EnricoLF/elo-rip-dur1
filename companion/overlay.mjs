@@ -16,13 +16,24 @@ function windows(port) {
 }
 
 /*
- * [{ tone, title, lines }] in una riga sola: 0x1E tra i blocchi, 0x1F tra i campi.
- * Il testo passa dalla pagina: niente caratteri di controllo e lunghezze finite.
+ * blocks: [{ tone, title, lines }], con titolo e righe scritti come testo oppure
+ * come { icon, text }. board: { us, them, lead, rows: [{ us, lead, them }] }, l'oro
+ * sul tabellone. Tutto in una riga sola: 0x1E tra i blocchi, 0x1F tra i campi, 0x1D
+ * dopo il numero dell'icona. Il testo passa dalla pagina: niente caratteri di
+ * controllo e lunghezze finite.
  */
-export function encode(blocks) {
-  const clean = (v) => String(v ?? "").replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, 220);
-  return (Array.isArray(blocks) ? blocks : []).slice(0, 6).filter((b) => b && clean(b.title))
-    .map((b) => [clean(b.tone), clean(b.title), ...(Array.isArray(b.lines) ? b.lines : []).slice(0, 4).map(clean).filter(Boolean)].join("\u001f")).join("\u001e");
+export function encode(blocks, board = null) {
+  const clean = (v, max = 220) => String(v ?? "").replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, max);
+  const pic = (n) => (Number.isInteger(n) && n >= 0 && n < 1000 ? String(n) : "");
+  const mark = (v) => { const text = clean(v?.text ?? (typeof v === "object" ? "" : v)); return text && pic(v?.icon) ? `${pic(v.icon)}\u001d${text}` : text; };
+  const out = (Array.isArray(blocks) ? blocks : []).slice(0, 6).filter((b) => b && mark(b.title))
+    .map((b) => [b.tone === "board" ? "" : clean(b.tone, 20), mark(b.title), ...(Array.isArray(b.lines) ? b.lines : []).slice(0, 7).map(mark).filter(Boolean)].join("\u001f"));
+  if (board && Array.isArray(board.rows)) {
+    const n = (v) => clean(v, 12);
+    out.push(["board", n(board.us), n(board.them), n(board.lead), ...board.rows.slice(0, 5)
+      .map((r) => [pic(r?.us?.icon), n(r?.us?.text), n(r?.lead), n(r?.them?.text), pic(r?.them?.icon)].join("\u001d"))].join("\u001f"));
+  }
+  return out.join("\u001e");
 }
 
 /*
@@ -62,8 +73,8 @@ export function overlay({ can = process.platform === "win32", launch = windows, 
   return {
     can, start, stop,
     get state() { return state; },
-    show(blocks) {
-      const next = encode(blocks);
+    show(blocks, board) {
+      const next = encode(blocks, board);
       if (!child || next === text) return;
       text = next;
       for (const f of feeds) f.write(text + "\n");
