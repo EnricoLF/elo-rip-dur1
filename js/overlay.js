@@ -48,11 +48,10 @@
   function blocks({ g, tips = [], shop = null, jungler = null }) {
     if (!g || g.result) return [];
     const out = [];
-    // L'acquisto ha il suo blocco, e i "+N punti" qui sarebbero solo rumore.
-    const plain = (t) => t.replace(/ \(\+\d+ punti\)/g, "");
+    // L'acquisto ha il suo blocco.
     const [first, second] = tips.filter((t) => !/^(buy|part)-/.test(t.id));
-    if (first) out.push({ tone: "first", title: plain(first.title), lines: first.options.slice(0, 3).map(plain) });
-    if (second) out.push({ tone: "", title: plain(second.title), lines: second.options.slice(0, 1).map(plain) });
+    if (first) out.push({ tone: "first", title: first.title, lines: first.options.slice(0, 3) });
+    if (second) out.push({ tone: "", title: second.title, lines: second.options.slice(0, 1) });
     const buy = purchase(g, shop);
     if (buy) out.push(buy);
     const lead = gold(g);

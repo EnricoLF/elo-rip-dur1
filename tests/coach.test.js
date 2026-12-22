@@ -126,11 +126,21 @@ test("un'uccisione senza il jungler, o in piena rissa, non dice dov'e'", () => {
   assert.equal(spot({ EventName: "BaronKill", KillerName: "them-jungle", EventTime: 1500 }).zone, 0);
 });
 
-test("il valore degli obiettivi si dice solo a partita aperta", () => {
-  const g = K.read(frames()[1], champs);
-  const title = (p) => K.advise(g, A, B, p, { stake: L.stake }).tips.find((t) => t.id === "dragon").title;
-  assert.match(title(0.5), /\+9 punti/);
-  assert.doesNotMatch(title(0.08), /punti/);
+test("nessun consiglio promette punti per un obiettivo", () => {
+  // Quel numero comprende lo scontro appena vinto: detto accanto al Barone spinge a rischiare.
+  let seen = 0;
+  for (const raw of frames()) for (const p of [0.08, 0.3, 0.5, 0.7]) for (const [dragons, them] of [[0, 0], [3, 0], [0, 3], [4, 0]]) for (const wait of [-10, 30]) {
+    const g = K.read(raw, champs);
+    if (g.result) continue;
+    g.us.dragons = dragons;
+    g.them.dragons = them;
+    g.soul = dragons >= 4;
+    Object.assign(g.next, { dragon: g.time + wait, baron: g.time + wait });
+    const { tips } = K.advise(g, A, B, p, { stake: L.stake, jungle: K.hunt(g) });
+    seen += tips.filter((t) => /Drago|Barone|Anima|Torre/.test(JSON.stringify(t))).length;
+    assert.doesNotMatch(JSON.stringify(tips), /punti|\+\d/);
+  }
+  assert.ok(seen > 100);
 });
 
 test("fuori dalla mappa classica niente tempi di drago e Barone", () => {

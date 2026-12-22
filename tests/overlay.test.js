@@ -24,9 +24,9 @@ const shopOf = (g) => SHOP.next({ id: g.me.id, role: g.me.role, items: g.me.item
 test("il riquadro dice due consigli, l'acquisto, l'oro e il jungler", () => {
   const g = read(1);
   const tips = [
-    { id: "down-2", title: "Sono in due a terra", options: ["Torre (+4 punti) in mid.", "Drago (+9 punti): è vivo adesso.", "c", "d"] },
+    { id: "down-2", title: "Sono in due a terra", options: ["Torre in mid.", "Drago: è vivo adesso.", "c", "d"] },
     { id: "buy-3006", title: "Puoi finire Gambali", options: ["x"] },
-    { id: "dragon", title: "Drago tra 60 secondi (+9 punti)", options: ["Spingete mid.", "altro"] },
+    { id: "dragon", title: "Drago tra 60 secondi", options: ["Spingete mid.", "altro"] },
     { id: "farm-X", title: "di troppo", options: ["y"] },
   ];
   const out = O.blocks({ g, tips, shop: shopOf(g), jungler: { name: "Lee Sin", text: "Visto in top.", seen: true } });

@@ -181,7 +181,8 @@
   /*
    * g: partita letta da read(); us, them: analisi delle due squadre;
    * p: probabilita' di vincere adesso.
-   * stake: quanti punti vale ogni obiettivo (js/board.js); jungle: da hunt();
+   * stake: quanto conta ogni obiettivo (js/board.js), solo per ordinare i consigli:
+   * comprende anche lo scontro appena vinto, quindi non si dice; jungle: da hunt();
    * shop: il prossimo acquisto di chi guarda, da js/shop.js.
    * Ogni consiglio ha un `id` stabile, cosi' non lampeggia a ogni lettura,
    * e piu' opzioni tra cui scegliere.
@@ -194,11 +195,7 @@
     const ago = (t) => (t < 0 ? Infinity : g.time - t);
     const alive = g.us.players.length - g.us.dead.length;
     const w = us?.who;
-    // "(+9 punti)": di quanto va meglio del previsto chi prende quell'obiettivo.
-    // Misurato sulle partite ancora aperte: in quelle quasi decise non si dice.
-    const val = (key) => (p > 0.2 && p < 0.8 && stake[key] >= 1 ? ` (+${Math.round(stake[key])} punti)` : "");
     const dragonKey = (s) => (g.soul ? "elder" : s.dragons >= 3 ? "soul" : `dragon${s.dragons + 1}`);
-    const towerKey = min < 14 ? "tower-early" : min < 25 ? "tower-mid" : "tower-late";
 
     // Superiorita' numerica: e' il momento che vale di piu'.
     const gone = g.them.dead.filter((p) => p.back >= 8);
@@ -208,9 +205,9 @@
     if (gone.length >= 2 && alive > g.them.players.length - gone.length) {
       add(100 + gone.length, `down-${gone.length}`, `${gone.length === 5 ? "Sono tutti" : `Sono in ${COUNT[gone.length]}`} a terra, per circa ${window} secondi`, [
         enough && (g.them.inhibs || (min > 28 && gone.length >= 4)) ? "Nexus, se le vostre ondate sono già avanti." : "",
-        g.next && g.time >= g.next.baron && enough && alive >= 4 ? `Barone${val("baron")}, se avete vita e Punizione pronta.` : "",
-        g.next && g.time >= g.next.dragon ? `${g.soul ? "Drago Maggiore" : "Drago"}${val(dragonKey(g.us))}: è vivo adesso.` : "",
-        `${min >= 25 ? "Torre e inibitore" : "Torre"}${val(min >= 25 ? "inhib" : towerKey)} nella corsia dove l'ondata è già dalla vostra parte.`,
+        g.next && g.time >= g.next.baron && enough && alive >= 4 ? "Barone, se avete vita e Punizione pronta." : "",
+        g.next && g.time >= g.next.dragon ? `${g.soul ? "Drago Maggiore" : "Drago"}: è vivo adesso.` : "",
+        `${min >= 25 ? "Torre e inibitore" : "Torre"} nella corsia dove l'ondata è già dalla vostra parte.`,
         "Se siete a poca vita: spingete e tornate in base tutti insieme.",
       ].slice(0, 4));
     }
@@ -228,24 +225,24 @@
       const label = g.soul ? "Drago Maggiore" : "Drago";
       const when = wait > 0 ? `tra ${Math.max(5, Math.round(wait / 5) * 5)} secondi` : "già vivo";
       if (near && !g.soul && g.us.dragons === 3) {
-        add(88, "soul-us", `${label} ${when}: è la vostra Anima${val("soul")}`, [
+        add(88, "soul-us", `${label} ${when}: è la vostra Anima`, [
           "Arrivate prima di loro, con visione e ultimate pronte.",
           "Usatelo come esca: chi deve fermarvi è costretto a entrare.",
         ]);
       } else if (near && !g.soul && g.them.dragons === 3) {
-        add(90, "soul-them", `${label} ${when}: a loro manca solo questo per l'Anima${val("soul")}`, [
+        add(90, "soul-them", `${label} ${when}: a loro manca solo questo per l'Anima`, [
           "Contestatelo con tutte le ultimate: è lo scontro da non saltare.",
           "Se non siete pronti, spingete due corsie adesso e costringeteli a dividersi.",
         ]);
       } else if (near && wait > -60) {
-        add(g.soul ? 86 : 53 + (stake[dragonKey(g.us)] || 9), g.soul ? "elder" : "dragon", `${label} ${when}${val(dragonKey(g.us))}`, [
+        add(g.soul ? 86 : 53 + (stake[dragonKey(g.us)] || 9), g.soul ? "elder" : "dragon", `${label} ${when}`, [
           state.step >= 0 ? "Spingete mid e bot, poi occupate la fossa per primi." : "Mettete visione e guardate quanti si presentano prima di decidere.",
           state.step < 0 || min < 14 ? "Se non è il momento, scambiatelo con una torre in top." : "",
           us?.style ? firstSentence(us.style.steps[0]) : "",
         ]);
       }
       const nash = g.next.baron - g.time;
-      if (nash > 0 && nash <= 60) add(66, "baron-soon", `Barone tra ${Math.max(5, Math.round(nash / 5) * 5)} secondi${val("baron")}`, [
+      if (nash > 0 && nash <= 60) add(66, "baron-soon", `Barone tra ${Math.max(5, Math.round(nash / 5) * 5)} secondi`, [
         "Una ward di controllo nella fossa e le corsie spinte prima che nasca.",
         "Se siete voi in vantaggio, basta minacciarlo: dovranno venire a guardare.",
       ]);
@@ -304,7 +301,7 @@
       const inPct = (v) => (/^(1|8|11|8\d)%$/.test(pct(v)) ? "nell'" : "nel ") + pct(v);
       const pit = g.next && g.next.dragon - g.time < 40;
       if (j.dead && j.back >= 12) add(pit ? 78 : 60, `jg-dead-${Math.round(g.time + j.back)}`, `${j.name}, il loro jungler, è a terra per ${Math.round(j.back)} secondi`, [
-        pit ? `Drago${val(dragonKey(g.us))} senza la loro Punizione.` : "Entrate nel suo bosco: campi e visione dalla parte della corsia che spinge.",
+        pit ? "Drago senza la loro Punizione." : "Entrate nel suo bosco: campi e visione dalla parte della corsia che spinge.",
         "Chi è in corsia può spingere senza guardarsi le spalle.",
       ]);
       // Quello che si legge dalla minimappa si dice e basta, senza consigli sopra.
@@ -312,7 +309,7 @@
       else if (odds && since <= 60 && min < 25) add(since <= 25 ? 73 : 56, `jg-${Math.round(spot.t)}`, `${j.name} visto ${since < 8 ? "adesso " : ""}in ${place}`, [
         far ? `${far === "top" ? "Top" : "Bot"} può spingere: in questo momento è lì solo ${inPct(odds[2 - spot.zone])} dei casi.` : "Top e bot: è a metà strada da tutti e due, spinta solo con la ward messa.",
         `Chi è in ${place} non si allunghi ancora: ci resta ${inPct(odds[spot.zone])} dei casi.`,
-        spot.zone === 0 && pit ? `Drago${val(dragonKey(g.us))}: è dalla parte opposta.` : spot.zone === 2 && min > 6 && min < 20 ? "Larve o Araldo, se sono vivi: è dalla parte opposta." : "",
+        spot.zone === 0 && pit ? "Drago: è dalla parte opposta." : spot.zone === 2 && min > 6 && min < 20 ? "Larve o Araldo, se sono vivi: è dalla parte opposta." : "",
       ]);
       else if (min < 4.5 && min > 1.5 && !spot) {
         const [six] = B.jungle.hits[j.id] || [0];
