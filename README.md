@@ -52,7 +52,7 @@ Su Mac, o se Node.js c'è già: `npm run live`. Se il gioco è in una cartella i
 
 - **Selezione, per trollare**: chi ha già preso il campione estratto e chi no. Se è bannato o preso, **Estrai un altro** lo sostituisce senza spendere rilanci.
 - **Selezione, sul serio**: vedi sopra. Quando tocca a voi, le scelte migliori si possono anche sentire a voce.
-- **Partita**: probabilità di vincere da quella situazione, cosa conviene fare adesso, prossimo acquisto di ognuno con l'oro che manca, minion rispetto al solito, dove si è visto il jungler nemico. **Leggi ad alta voce** legge i consigli importanti. A fine partita il risultato si segna da solo.
+- **Partita**: probabilità di vincere da quella situazione, cosa conviene fare adesso, prossimo acquisto di ognuno con l'oro che manca, minion rispetto al solito, dove si è visto il jungler nemico. **Leggi ad alta voce** legge i consigli importanti. A fine partita il risultato si segna da solo; se la squadra ne ha già uno diventa una partita nuova, e sotto i 5 minuti l'app chiede prima.
 
 ### Sopra il gioco, con Tab
 

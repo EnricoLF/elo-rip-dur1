@@ -143,6 +143,24 @@ test("nessun consiglio promette punti per un obiettivo", () => {
   assert.ok(seen > 100);
 });
 
+test("il risultato si segna da solo solo quando e' sicuro", () => {
+  const end = (time, had, marked) => K.settle({ time, had, marked });
+  // had: la squadra aveva gia' un risultato quando la partita e' cominciata, null se non l'abbiamo vista.
+  assert.deepEqual(end(1800, false, false), { ask: "", how: "set" });
+  assert.deepEqual(end(1800, null, false), { ask: "", how: "set" });
+  // La seconda partita con la stessa squadra e' una riga nuova.
+  assert.deepEqual(end(1800, true, true), { ask: "", how: "add" });
+  // Se qualcuno l'ha segnata a mano mentre si giocava, vale quella.
+  assert.deepEqual(end(1800, false, true), { ask: "", how: "keep" });
+  assert.deepEqual(end(200, false, true), { ask: "", how: "keep" });
+  // Chiusa al 3:20: puo' essere una partita annullata, si chiede.
+  assert.deepEqual(end(200, false, false), { ask: "short", how: "set" });
+  assert.deepEqual(end(200, true, true), { ask: "short", how: "add" });
+  assert.deepEqual([end(299, false, false).ask, end(300, false, false).ask], ["short", ""]);
+  // Pagina aperta a partita finita, con un risultato gia' scritto: non si sa se e' lo stesso.
+  assert.deepEqual(end(1800, null, true), { ask: "again", how: "add" });
+});
+
 test("fuori dalla mappa classica niente tempi di drago e Barone", () => {
   const raw = frames()[3];
   raw.gameData.gameMode = "SWIFTPLAY";

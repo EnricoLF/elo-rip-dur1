@@ -794,6 +794,12 @@
     renderGames();
     teamChanged();
   }
+  // La stessa squadra ha giocato un'altra partita: nel registro e' una riga nuova.
+  function playAgain(g, value) {
+    const twin = { ...structuredClone(g), ts: Date.now(), result: "" };
+    if (g === state.desk) state.desk = twin;
+    setResult(twin, value);
+  }
   function removeGame(g) {
     if (busy) return;
     if (g === state.desk) state.desk = blankDesk();
@@ -901,7 +907,7 @@
   const listeners = [];
   const teamChanged = () => { for (const f of listeners) f(); };
   window.EloApp = {
-    $, el, icon, champIcon, itemIcon, champs, ROLE_NAME, current, lineup, nameOf, save, setResult, replace,
+    $, el, icon, champIcon, itemIcon, champs, ROLE_NAME, current, lineup, nameOf, save, setResult, playAgain, replace,
     isBusy: () => busy,
     rated: () => ownGames().filter((g) => g.result),
     learn: (pid, id, level) => { (state.know[pid] ||= {})[id] = level; save(); },

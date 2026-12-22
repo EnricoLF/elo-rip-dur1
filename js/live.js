@@ -3,7 +3,7 @@
  * aperta da li', oppure dalla partita finta di demo.js.
  */
 {
-  const { $, el, icon, champIcon, itemIcon, champs, ROLE_NAME, current, lineup, nameOf, save, setResult, replace, isBusy, champOf, onTeam, serious, setGuest, refresh } = window.EloApp;
+  const { $, el, icon, champIcon, itemIcon, champs, ROLE_NAME, current, lineup, nameOf, save, setResult, playAgain, replace, isBusy, champOf, onTeam, serious, setGuest, refresh } = window.EloApp;
   const { duel, odds, split } = window.EloPlan;
   const O = window.EloOdds;
   const C = window.EloComp;
@@ -22,6 +22,8 @@
   // L'ultima volta che qualcuno ha premuto "visto": { zone, t }.
   let mark = null;
   let lastGame = null;
+  // La partita vera che stiamo seguendo: { time, ts, had, line, question, brief }.
+  let match = null;
 
   /* ---------- selezione dei campioni ---------- */
 
@@ -121,8 +123,10 @@
     if (EYE) EYE.game(demo ? null : g);
     const jungle = K.hunt(g, sighted(g));
     const { state: lead, tips } = K.advise(g, us, them, chance, { stake: L.stake, jungle, shop: g.me && buys.get(g.me.id) });
+    if (!demo) follow(g);
     if (g.result) finish(g);
-    title(g.result ? (g.result === "W" ? "Vittoria" : "Sconfitta") : lead.text, ended || us.style?.line || "", K.mmss(g.time));
+    const question = !demo && g.result && match.question;
+    title(!g.result ? lead.text : !demo && match.brief ? "Partita finita" : g.result === "W" ? "Vittoria" : "Sconfitta", ended || us.style?.line || "", K.mmss(g.time));
     const row = (label, a, b) => {
       const tr = el("tr", {}, el("td", { textContent: num(a) }), el("th", { textContent: label }), el("td", { textContent: num(b) }));
       tr.className = a > b ? "up" : a < b ? "down" : "";
@@ -130,7 +134,7 @@
     };
     const first = tips[0];
     const card = (t) => el("li", {}, el("h3", { textContent: t.title }), el("ul", {}, ...t.options.map((o) => el("li", { textContent: o }))));
-    $("liveBody").replaceChildren(el("div", { className: "match" },
+    $("liveBody").replaceChildren(question ? el("div", { className: "asked" }, ...question.map(([text, act]) => el("button", { type: "button", className: "ghost", textContent: text, onclick: act }))) : "", el("div", { className: "match" },
       el("div", {}, g.result ? "" : el("ul", { className: "tips" }, ...tips.map(card)), g.result ? "" : shopping(g, buys)),
       el("div", {},
         g.result || g.time < 180 ? "" : el("div", { className: "odds" }, el("strong", { textContent: Math.round(chance * 100) + "%" }),
@@ -205,17 +209,48 @@
       EYE?.can && linked && !demo ? EYE.panel : "", bar, el("div", { className: "marks" }, el("span", { textContent: "Visto in" }), ...K.PLACE.map((n, i) => press(i, n[0].toUpperCase() + n.slice(1)))));
   }
 
+  // Una partita nuova si riconosce dall'orologio che torna indietro. Se la squadra
+  // ha gia' un risultato quando comincia, quel risultato e' di un'altra partita.
+  function follow(g) {
+    const mine = current();
+    if (!match || g.time < match.time - 30) {
+      match = { ts: mine?.ts, had: g.result ? null : !!mine?.result, line: "", question: null, brief: false };
+      over = false;
+    }
+    match.time = g.time;
+  }
+
   // A fine partita il risultato si segna da solo, se la squadra era quella estratta.
+  // Quando non e' sicuro si chiede, e finche' nessuno risponde non si scrive niente.
   function finish(g) {
     if (over) return;
     over = true;
     ended = "";
     const mine = current();
     if (demo || !mine) return;
+    const m = match;
+    if (m.line) { ended = m.line; return; }
     const ids = g.us.players.map((p) => p.id);
     if (mine.slots.filter((s) => ids.includes(s.champ)).length < Math.min(3, mine.slots.length)) return;
-    if (!mine.result) setResult(mine, g.result);
-    ended = "Risultato segnato nel registro.";
+    const { ask, how } = K.settle({ time: g.time, had: m.ts === mine.ts ? m.had : null, marked: !!mine.result });
+    const write = () => {
+      m.line = how === "keep" ? "Risultato già segnato da voi: resta quello." : how === "add" ? "Risultato segnato nel registro come partita nuova." : "Risultato segnato nel registro.";
+      if (how !== "keep") (how === "add" ? playAgain : setResult)(mine, g.result);
+    };
+    if (ask) {
+      const what = g.result === "W" ? "vittoria" : "sconfitta";
+      const answer = (yes) => () => {
+        m.question = null;
+        if (yes) { m.brief = false; write(); } else m.line = "Va bene, nel registro non cambia niente.";
+        $("liveLine").textContent = ended = m.line;
+        $("liveBody").querySelector(".asked")?.remove();
+        render();
+      };
+      m.brief = ask === "short";
+      m.line = ask === "short" ? `Chiusa al minuto ${K.mmss(g.time)}: se è stata annullata non va nel registro.` : "Questa squadra ha già un risultato nel registro. Era un'altra partita?";
+      m.question = ask === "short" ? [[`Segna ${what}`, answer(true)], ["Non segnarla", answer(false)]] : [[`Sì, aggiungi una ${what}`, answer(true)], ["No, è la stessa", answer(false)]];
+    } else write();
+    ended = m.line;
   }
 
   /* ---------- voce ---------- */
@@ -315,6 +350,7 @@
     if (!s?.game) EYE?.game(null);
     if (!state?.game) inGame([]);
     if (!show) return;
+    if (!demo && (s.select || /^(Lobby|Matchmaking|ReadyCheck)$/.test(s.phase))) match = null;
     if (s.select) { over = false; ended = ""; if (serious()) followDraft(s.select); else renderSelect(s.select); } else if (s.game) renderGame(s.game);
     else if (!over) { title("Partita in caricamento", "I consigli partono appena il gioco risponde."); $("liveBody").replaceChildren(); }
     if (/^(Lobby|Matchmaking|ReadyCheck)$/.test(s.phase)) { over = false; $("vivo").hidden = true; }

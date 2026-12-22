@@ -390,7 +390,22 @@
     return [s?.title || "Finale", [s?.late || "Restate uniti attorno agli obiettivi.", s && s.steps[1]]];
   }
 
-  const api = { read, lead, advise, hunt, championId, mmss, kda, PLACE };
+  /* ---------- a partita finita ---------- */
+
+  /*
+   * Cosa fare del risultato nel registro. time: quanto e' durata; marked: la
+   * squadra ha gia' un risultato adesso; had: ce l'aveva gia' quando questa partita
+   * e' cominciata, null se non l'abbiamo vista cominciare.
+   * how: "set" lo scrive, "add" aggiunge una partita con la stessa squadra, "keep"
+   * lascia quello segnato a mano. ask: prima si chiede, perche' e' finita troppo
+   * presto ("short") o perche' puo' essere la stessa di prima ("again").
+   */
+  function settle({ time, had, marked }) {
+    if (marked && had === false) return { ask: "", how: "keep" };
+    return { ask: marked && had === null ? "again" : time < 300 ? "short" : "", how: marked ? "add" : "set" };
+  }
+
+  const api = { read, lead, advise, hunt, settle, championId, mmss, kda, PLACE };
   if (typeof module !== "undefined") module.exports = api;
   else root.EloCoach = api;
 })(this);

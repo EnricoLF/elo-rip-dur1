@@ -443,6 +443,7 @@ footer p { max-width: 1166px; margin: 0 auto 6px; }
 .eyepick::backdrop { background: #010a13cc; }
 .eyepick canvas { display: block; width: 100%; margin: 14px 0; cursor: crosshair; touch-action: none; }
 .marks3 { display: flex; flex-wrap: wrap; gap: 8px; }
+.asked { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
 .marks { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; }
 .marks > span { padding-right: 6px; color: var(--grey); }
 .marks .ghost { padding-inline: 6px; }
