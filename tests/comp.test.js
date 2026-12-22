@@ -28,7 +28,7 @@ test("qualunque estrazione ha un piano completo e senza buchi nel testo", () => 
     styles.add(a.style.id);
     assert.equal(a.style.steps.length, 4);
     assert.ok(a.early.length >= 2 && a.risks.length <= 3 && a.synergies.length <= 4);
-    const text = JSON.stringify([a.style, a.second || 0, a.early, a.risks, a.synergies, C.answers(a, b), C.estimate(a, b)]);
+    const text = JSON.stringify([a.style, a.second || 0, a.early, a.risks, a.synergies, C.answers(a, b)]);
     assert.doesNotMatch(text, /undefined|null|NaN/);
   }
   assert.equal(styles.size, 7);
@@ -40,7 +40,6 @@ test("anche una squadra incompleta si legge", () => {
     const a = C.analyze(random(n), champs);
     assert.equal(a.jobs.length, n);
     assert.equal(!!a.style, n >= 3);
-    C.estimate(a, C.analyze(random(), champs));
   }
   assert.ok(C.analyze([{ role: "mid", id: "CampioneNuovo" }], champs));
 });
@@ -60,22 +59,11 @@ test("lo stile segue la composizione", () => {
 });
 
 test("i danni pesano per chi li fa", () => {
-  assert.equal(C.damageSplit(team("Garen", "LeeSin", "Zed", "Jinx", "Pyke"), champs), 1);
-  assert.equal(C.damageSplit(team("Teemo", "Lillia", "Ahri", "Ziggs", "Lux"), champs), 0);
+  // Le quote vengono dalle partite: nessuno fa solo danni di un tipo.
+  assert.ok(C.damageSplit(team("Garen", "LeeSin", "Zed", "Jinx", "Pyke"), champs) > 0.9);
+  assert.ok(C.damageSplit(team("Teemo", "Lillia", "Ahri", "Ziggs", "Lux"), champs) < 0.12);
   // Un support tank magico conta meno di un tiratore fisico.
   assert.ok(C.damageSplit([{ role: "adc", id: "Jinx" }, { role: "support", id: "Leona" }], champs) > 0.75);
-});
-
-test("la stima e' simmetrica, limitata e spiegata", () => {
-  for (let i = 0; i < 500; i++) {
-    const [a, b] = [C.analyze(random(), champs), C.analyze(random(), champs)];
-    const [x, y] = [C.estimate(a, b), C.estimate(b, a)];
-    assert.ok(x.pct >= 38 && x.pct <= 62);
-    assert.ok(Math.abs(x.pct + y.pct - 100) <= 1, `${x.pct} e ${y.pct}`);
-    const total = 50 + x.factors.reduce((s, f) => s + f.pts, 0);
-    assert.ok(Math.abs(x.pct - Math.min(62, Math.max(38, total))) <= 0.51);
-  }
-  assert.ok(C.estimate(read("Garen", "LeeSin", "Zed", "Jinx", "Pyke"), C.analyze(random().slice(0, 1), champs)).partial);
 });
 
 test("i ruoli nemici si ricavano dai campioni", () => {

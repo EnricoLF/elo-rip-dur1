@@ -1,0 +1,211 @@
+/*
+ * Cosa comprare, dalle partite vere (js/builds.js). Niente DOM.
+ *
+ * Per ogni campione, ruolo e punto della partita si parte dagli oggetti che i
+ * giocatori forti scelgono davvero, si corregge per gli avversari che avete
+ * davanti (danni fisici o magici, tank, cure, controlli) e tra quelli plausibili
+ * si prende chi rende di piu' a parita' di partita.
+ */
+(function (root) {
+  const node = typeof module !== "undefined";
+  const B = node ? require("./builds.js") : root.EloBuilds;
+  const { traitsOf } = node ? require("./traits.js") : root.EloTraits;
+  const { damageOf } = node ? require("./comp.js") : root.EloComp;
+
+  const item = (id) => B.items[id];
+  const cost = (id) => item(id)?.[1] || 0;
+  const finished = (id) => !!item(id) && cost(id) >= 1600;
+  const bootsIds = new Set(Object.values(B.builds).flatMap((r) => Object.values(r)).flatMap((s) => (s.b ? s.b[1].map((x) => x[0]) : [])));
+  // Gli stivali della missione dei ruoli non hanno una scheda: valgono come quelli da cui nascono.
+  const UPGRADED = { 3168: 3008, 3170: 3009, 3171: 3158, 3172: 3006, 3173: 3111, 3174: 3047, 3175: 3020 };
+  const CLASH = new Map();
+  for (const [a, b] of B.clash) for (const [x, y] of [[a, b], [b, a]]) CLASH.set(x, (CLASH.get(x) || new Set()).add(y));
+
+  /* ---------- gli avversari, in numeri ---------- */
+
+  // Quanto ha speso uno, da quello che si vede sul tabellone.
+  const worth = (items) => (items || []).reduce((s, i) => s + cost(i), 0);
+
+  /*
+   * foes: [{ id, role, dmg, items }]. In partita chi ha piu' oggetti pesa di piu':
+   * se il loro danno magico e' tutto sul mid in vantaggio, i conti lo sentono.
+   */
+  function threat(foes) {
+    const values = foes.map((f) => worth(f.items));
+    const mean = values.reduce((a, b) => a + b, 0) / (values.length || 1);
+    const s = { phys: 0, tanks: 0, heal: 0, dive: 0, cc: 0 };
+    let w = 0;
+    foes.forEach((f, i) => {
+      const t = traitsOf(f.id, f.role);
+      const [phys, share] = damageOf(f.id, f.role, f.dmg);
+      const k = share * (mean > 1500 ? Math.min(2, Math.max(0.5, values[i] / mean)) : 1);
+      w += k;
+      s.phys += k * phys;
+      s.tanks += +(t.front === 3);
+      s.heal += +t.tags.includes("N");
+      s.dive += +(t.tags.includes("D") || t.tags.includes("S"));
+      s.cc += t.cc;
+    });
+    if (w) s.phys /= w;
+    // Con meno di cinque avversari noti gli altri valgono come la media.
+    const part = foes.length / 5;
+    const z = B.ctx.names.map((n, k) => {
+      const v = n === "phys" ? s.phys : foes.length ? s[n] / part : B.ctx.mean[k];
+      return foes.length ? Math.max(-2.5, Math.min(2.5, ((v - B.ctx.mean[k]) / B.ctx.sd[k]) * Math.sqrt(part))) : 0;
+    });
+    return { ...s, z, known: foes.length };
+  }
+
+  /* ---------- la scelta ---------- */
+
+  // Quanto di un oggetto si ha gia' in tasca, seguendo la ricetta.
+  function recipe(id, owned) {
+    const bag = owned.slice();
+    const missing = [];
+    const walk = (i, top) => {
+      const at = top ? -1 : bag.indexOf(i);
+      if (at >= 0) { bag.splice(at, 1); return cost(i); }
+      const parts = item(i)?.[2] || [];
+      const have = parts.reduce((s, p) => s + walk(p, false), 0);
+      if (!top) missing.push({ id: i, cost: cost(i) - have });
+      return have;
+    };
+    const have = walk(id, true);
+    return { have, left: Math.max(0, cost(id) - have), missing };
+  }
+
+  function rank(list, view, owned, later) {
+    const has = new Set(owned);
+    const rows = list.filter(([id]) => !has.has(id) && ![...(CLASH.get(id) || [])].some((x) => has.has(x)) && item(id)).map(([id, share, post]) => {
+      const fit = B.fit[id]?.[later ? 1 : 0] || B.fit[id]?.[later ? 0 : 1] || null;
+      const n = B.ctx.names.length;
+      const pull = fit ? view.z.map((z, k) => z * fit[k]) : [];
+      const gain = fit ? view.z.map((z, k) => (z * fit[n + k]) / 10) : [];
+      const sum = (l) => l.reduce((a, b) => a + b, 0);
+      return { id, base: share / 100, odds: (share / 100) * Math.exp(sum(pull)), points: post / 10 + sum(gain), pull, gain, ...recipe(id, owned) };
+    });
+    // Fuori dalla lista restano le scelte rare: contano nel totale.
+    const rare = Math.max(0, 1 - list.reduce((s, [, share]) => s + share / 100, 0));
+    const total = rows.reduce((s, r) => s + r.odds, 0) || 1;
+    for (const r of rows) { r.odds /= total; r.share = r.odds * (1 - rare); r.started = r.have / cost(r.id); }
+    // Chi ha gia' in tasca quasi meta' di un oggetto lo finisce. Tra gli altri conta
+    // la resa, ma solo per quelli scelti davvero: almeno uno su cinque.
+    const tier = (r) => (r.started >= 0.4 ? 2 : r.odds >= 0.2 ? 1 : 0);
+    return rows.sort((a, b) => tier(b) - tier(a) || (tier(a) ? b.points - a.points : b.share - a.share));
+  }
+
+  // Perche' proprio questo: solo i motivi che i dati sentono davvero.
+  function why(r, view) {
+    const out = [];
+    const tags = item(r.id)[3];
+    // Il motivo si dice se lo sentono i dati e se l'oggetto serve proprio a quello.
+    const strong = (k, use) => ((r.pull[k] || 0) >= 0.2 || (r.gain[k] || 0) >= 0.3) && [...use].some((t) => tags.includes(t));
+    if (strong(0, view.phys >= 0.5 ? "a" : "m")) out.push(view.phys >= 0.5 ? `${Math.round(view.phys * 100)}% dei loro danni è fisico` : `${Math.round(100 - view.phys * 100)}% dei loro danni è magico`);
+    if (strong(1, "x") && view.z[1] > 0) out.push(view.tanks >= 2 ? "hanno due tank" : "hanno un tank");
+    if (tags.includes("w") && view.heal >= 1) out.push("si curano molto");
+    if (strong(3, "ahm") && view.z[3] > 0) out.push("vi saltano addosso");
+    if (strong(4, "m") && view.z[4] > 0) out.push("hanno tanti controlli");
+    if (r.started >= 0.4) out.push("è già iniziato");
+    return out;
+  }
+
+  const table = (id, role) => {
+    const c = B.builds[id];
+    if (!c) return null;
+    if (c[role]?.["1"]) return c[role];
+    // Ruolo insolito: si usa quello dove si gioca di piu'.
+    return Object.values(c).filter((t) => t["1"]).sort((a, b) => Object.keys(b).length - Object.keys(a).length)[0] || null;
+  };
+
+  /*
+   * Il prossimo acquisto. items: id nell'inventario; minute: minuto di gioco.
+   * Restituisce { boots, next: [migliore, alternativa], done } oppure null.
+   */
+  function next({ id, role, items = [], minute = 0, foes = [] }) {
+    const t = table(id, role);
+    if (!t) return null;
+    const view = threat(foes);
+    const bag = items.map((i) => UPGRADED[i] || i);
+    const done = bag.filter(finished).filter((i) => !bootsIds.has(i)).length;
+    const shod = bag.some((i) => bootsIds.has(i));
+    const key = String(Math.min(done, 3) + 1);
+    const dress = (r) => ({ ...r, name: item(r.id)[0], total: cost(r.id), why: why(r, view) });
+    const pick = (k, later) => (t[k] ? rank(t[k][1], view, bag, later).slice(0, 2).map(dress) : []);
+    const boots = !shod && t.b ? pick("b", false) : [];
+    const main = done >= 5 + !shod ? [] : pick(key, done > 0).length ? pick(key, done > 0) : pick("3", true);
+    // Prima quello che di solito si finisce prima.
+    const early = boots.length && (!main.length || t.b[0] <= (t[key]?.[0] ?? 99) || minute > t.b[0] + 2);
+    return { next: early ? boots : main, after: early ? main : boots, boots: !!early, done, due: early ? t.b[0] : t[key]?.[0] ?? null, view };
+  }
+
+  // Con l'oro che si ha adesso: l'oggetto intero, o i pezzi piu' grossi che ci stanno.
+  function basket(target, items, gold) {
+    const bag = items.map((i) => UPGRADED[i] || i);
+    const r = recipe(target, bag);
+    if (gold >= r.left) return { whole: true, buy: [target], spent: r.left, left: 0 };
+    const buy = [];
+    let money = gold;
+    for (let guard = 0; guard < 6; guard++) {
+      const now = recipe(target, bag);
+      const best = now.missing.filter((m) => m.cost > 0 && m.cost <= money).sort((a, b) => b.cost - a.cost)[0];
+      if (!best) break;
+      // Comprando un pezzo composto spariscono quelli che lo formano.
+      for (const p of item(best.id)[2]) { const at = bag.indexOf(p); if (at >= 0) bag.splice(at, 1); }
+      bag.push(best.id);
+      buy.push(best.id);
+      money -= best.cost;
+    }
+    // Se un pezzo e' finito dentro un altro, resta solo quello grande.
+    const kept = buy.filter((b, i) => bag.includes(b) && buy.indexOf(b) === i);
+    return { whole: false, buy: kept, spent: gold - money, left: recipe(target, bag).left };
+  }
+
+  /* ---------- ritmo ---------- */
+
+  const at = (list, minute) => {
+    const x = Math.min(30, Math.max(5, minute)) / 5 - 1;
+    const i = Math.min(list.length - 2, Math.floor(x));
+    return list[i].map((v, k) => v + (list[i + 1][k] - v) * (x - i));
+  };
+  /*
+   * Minion rispetto a chi gioca lo stesso campione nello stesso ruolo.
+   * gap: quanti in piu' o in meno; z: in deviazioni standard.
+   */
+  function farm({ id, role, cs, minute }) {
+    if (!B.pace[role] || minute < 4 || minute > 32) return null;
+    const [mean, sd] = at(B.pace[role], minute);
+    const f = B.farm[id]?.[role];
+    const own = f ? (minute <= 10 || f.length < 2 ? f[0] / B.pace[role][1][0] : minute >= 20 ? f[1] / B.pace[role][3][0] : f[0] / B.pace[role][1][0] + ((minute - 10) / 10) * (f[1] / B.pace[role][3][0] - f[0] / B.pace[role][1][0])) : 1;
+    const usual = mean * own * (minute < 5 ? minute / 5 : 1);
+    return { usual: Math.round(usual), gap: Math.round(cs - usual), z: (cs - usual) / sd };
+  }
+  // Oro al minuto che ci si puo' aspettare nei prossimi minuti.
+  function income({ role, cs, minute }) {
+    const [a, b, c] = B.income[role] || B.income.mid;
+    const t = Math.min(33, Math.max(6, minute));
+    return Math.max(150, a + (b * t) / 10 + (c * cs) / Math.max(1, minute));
+  }
+
+  /*
+   * La strada intera, per quando la partita non e' ancora cominciata.
+   * Ogni passo tiene conto di quelli prima.
+   */
+  function path({ id, role, foes = [] }) {
+    const t = table(id, role);
+    if (!t) return null;
+    const view = threat(foes);
+    const bag = [];
+    const steps = ["1", "2", "3"].filter((k) => t[k]).map((k, i) => {
+      const [best, alt] = rank(t[k][1], view, bag, i > 0);
+      if (!best) return null;
+      bag.push(best.id);
+      return { id: best.id, name: item(best.id)[0], minute: t[k][0], share: best.share, why: why(best, view), alt: alt ? { id: alt.id, name: item(alt.id)[0] } : null };
+    }).filter(Boolean);
+    const one = (k) => { const r = t[k] && rank(t[k][1], view, [], false)[0]; return r ? { id: r.id, name: item(r.id)[0], share: r.share, why: why(r, view) } : null; };
+    return { start: one("s"), boots: one("b"), steps };
+  }
+
+  const api = { next, basket, path, threat, farm, income, recipe, item, cost, worth };
+  if (node) module.exports = api;
+  else root.EloShop = api;
+})(this);

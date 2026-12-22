@@ -1,0 +1,77 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { CHAMPIONS } = require("../js/champions.js");
+const S = require("../js/shop.js");
+const B = require("../js/builds.js");
+
+const ROLES = ["top", "jungle", "mid", "adc", "support"];
+const dmg = new Map(CHAMPIONS.map((c) => [c.id, c.dmg]));
+const foes = (...ids) => ids.map((id, i) => ({ id, role: ROLES[i], dmg: dmg.get(id) }));
+const AP = foes("Malphite", "Diana", "Ahri", "Ziggs", "Soraka");
+const AD = foes("Darius", "LeeSin", "Zed", "Caitlyn", "Pyke");
+const grants = (id, tag) => S.item(id)[3].includes(tag);
+
+test("la strada ha oggetti finiti, diversi e compatibili, per ogni campione", () => {
+  const clash = new Set(B.clash.map((p) => p.slice().sort((a, b) => a - b).join()));
+  let seen = 0;
+  for (const c of CHAMPIONS) for (const role of c.main) for (const f of [[], AP, AD]) {
+    const p = S.path({ id: c.id, role, foes: f });
+    if (!p) continue;
+    seen++;
+    const ids = p.steps.map((s) => s.id);
+    assert.equal(new Set(ids).size, ids.length, c.id);
+    for (const s of p.steps) { assert.ok(S.cost(s.id) >= 1600, `${c.id} ${s.name}`); assert.ok(s.share > 0 && s.share <= 1); }
+    for (const a of ids) for (const b of ids) if (a < b) assert.ok(!clash.has([a, b].join()), `${c.id} ${a} ${b}`);
+  }
+  assert.ok(seen > 400);
+});
+
+test("le difese seguono i danni di chi si ha davanti", () => {
+  const path = (f) => S.path({ id: "Malphite", role: "top", foes: f });
+  assert.ok(path(AP).steps.some((s) => grants(s.id, "m")));
+  assert.ok(path(AD).steps.every((s) => !grants(s.id, "m") || grants(s.id, "a")));
+  assert.ok(grants(path(AP).boots.id, "m"));
+  assert.ok(grants(path(AD).boots.id, "a"));
+  assert.match(path(AP).boots.why.join(), /danni è magico/);
+  assert.match(path(AD).boots.why.join(), /danni è fisico/);
+});
+
+test("chi e' piu' avanti con gli oggetti pesa di piu' nei danni", () => {
+  const mix = foes("Darius", "LeeSin", "Ahri", "Caitlyn", "Leona");
+  const rich = mix.map((f) => ({ ...f, items: f.id === "Ahri" ? [3089, 3157] : [1055] }));
+  assert.ok(S.threat(rich).phys < S.threat(mix.map((f) => ({ ...f, items: [1055] }))).phys);
+});
+
+test("il prossimo acquisto non ripete, finisce quello iniziato e poi si ferma", () => {
+  const next = (items, minute) => S.next({ id: "Jinx", role: "adc", items, minute, foes: AD });
+  const first = next([1055], 10);
+  assert.equal(first.next.length, 2);
+  const plan = S.path({ id: "Jinx", role: "adc", foes: AD });
+  const own = [plan.boots.id, plan.steps[0].id];
+  assert.ok(!next(own, 18).next.some((r) => own.includes(r.id)));
+  assert.ok(!next(own, 18).boots);
+  // Un pezzo grosso gia' comprato decide.
+  const piece = S.item(plan.steps[1].id)[2].slice().sort((a, b) => S.cost(b) - S.cost(a))[0];
+  const target = next([...own, piece], 18).next.find((r) => r.started > 0);
+  assert.ok(target && target.left < target.total);
+  assert.equal(S.next({ id: "Jinx", role: "adc", items: [3006, 3031, 3085, 3036, 3072, 6672], minute: 40, foes: AD }).next.length, 0);
+  assert.equal(S.next({ id: "Inventato", role: "adc", items: [], minute: 3 }), null);
+});
+
+test("con poco oro compra i pezzi giusti, mai piu' di quanto si ha", () => {
+  const id = S.path({ id: "Ahri", role: "mid", foes: AD }).steps[0].id;
+  for (const gold of [0, 350, 900, 1300, 2100, 5000]) {
+    const c = S.basket(id, [1056], gold);
+    assert.ok(c.spent <= gold);
+    assert.equal(c.whole, gold >= S.recipe(id, [1056]).left);
+    assert.equal(c.spent + c.left, S.recipe(id, [1056]).left, `oro ${gold}`);
+  }
+});
+
+test("i minion si confrontano con chi gioca lo stesso campione", () => {
+  const f = S.farm({ id: "Ahri", role: "mid", cs: 60, minute: 10 });
+  assert.ok(f.usual > 70 && f.usual < 90 && f.gap === 60 - f.usual);
+  assert.equal(S.farm({ id: "Ahri", role: "mid", cs: 10, minute: 2 }), null);
+  const rate = (cs) => S.income({ role: "mid", cs, minute: 15 });
+  assert.ok(rate(140) > rate(80) && rate(80) > 200);
+});

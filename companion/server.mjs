@@ -88,6 +88,8 @@ export function trimSession(s) {
     us: (s.myTeam || []).map(seat),
     them: (s.theirTeam || []).map((p) => ({ ...seat(p), name: "" })),
     bans: { us: ours.length ? ours : acted(true), them: theirs.length ? theirs : acted(false) },
+    // Chi sta scegliendo o bannando in questo momento.
+    turn: done.filter((a) => a.isInProgress && !a.completed && /^(pick|ban)$/.test(a.type)).map((a) => ({ cell: a.actorCellId, type: a.type, champ: a.championId || 0 })),
   };
 }
 

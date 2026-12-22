@@ -35,6 +35,9 @@ test("della selezione passa solo il necessario", async () => {
   assert.deepEqual(s.them, [{ cell: 5, role: "", champ: 122, locked: false, name: "" }]);
   assert.deepEqual(s.bans, { us: [99], them: [81] });
   assert.deepEqual(trimSession({ ...SESSION, bans: { myTeamBans: [1, 0], theirTeamBans: [{ championId: 2 }] } }).bans, { us: [1], them: [2] });
+  assert.deepEqual(s.turn, []);
+  const now = { type: "ban", completed: false, isInProgress: true, actorCellId: 1, championId: 0 };
+  assert.deepEqual(trimSession({ ...SESSION, actions: [...SESSION.actions, [now, { ...now, type: "ten_bans_reveal" }]] }).turn, [{ cell: 1, type: "ban", champ: 0 }]);
   assert.doesNotMatch(JSON.stringify(s), /privato|nemico/);
   assert.deepEqual(trimSession({}).us, []);
 });

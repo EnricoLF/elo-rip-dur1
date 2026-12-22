@@ -9,7 +9,10 @@
  *     cosa fare tasto per tasto.
  */
 (function (root) {
-  const C = typeof module !== "undefined" ? require("./comp.js") : root.EloComp;
+  const node = typeof module !== "undefined";
+  const C = node ? require("./comp.js") : root.EloComp;
+  const SHOP = node ? require("./shop.js") : root.EloShop;
+  const B = node ? require("./builds.js") : root.EloBuilds;
 
   const POSITION = { TOP: "top", JUNGLE: "jungle", MIDDLE: "mid", BOTTOM: "adc", UTILITY: "support" };
   const flat = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -70,17 +73,23 @@
     };
     const other = (s) => (s === us ? them : us);
     for (const s of [us, them]) {
-      Object.assign(s, { towers: 0, dragons: 0, baron: -1, open: new Map() });
+      Object.assign(s, { towers: 0, dragons: 0, baron: -1, elder: -1, open: new Map() });
       s.kills = s.players.reduce((n, p) => n + p.k, 0);
       s.cs = s.players.reduce((n, p) => n + p.cs, 0);
       s.level = s.players.length ? s.players.reduce((n, p) => n + p.level, 0) / s.players.length : 0;
       s.dead = s.players.filter((p) => p.dead);
     }
+    const seat = new Map();
+    for (const s of [us, them]) for (const p of s.players) for (const n of labels(p.raw)) seat.set(n, p);
+    const hunter = them.players.find((p) => p.role === "jungle") || null;
+    let spot = null;
     let lastDragon = -1;
     let lastBaron = -1;
     let result = "";
     for (const e of raw.events?.Events || []) {
       const by = owner.get(bare(e.KillerName)) || (e.Assisters || []).map((n) => owner.get(bare(n))).find(Boolean) || null;
+      const there = where(e, seat, hunter);
+      if (there && e.EventTime >= (spot?.t ?? 0)) spot = { ...there, t: e.EventTime };
       if (e.EventName === "TurretKilled") {
         const lost = sideOf(e.TurretKilled);
         const won = lost ? other(lost) : by;
@@ -92,7 +101,8 @@
         for (const s of [us, them]) s.open.delete(e.InhibRespawned);
       } else if (e.EventName === "DragonKill") {
         lastDragon = e.EventTime;
-        if (by && !/elder/i.test(e.DragonType)) by.dragons++;
+        if (by && /elder/i.test(e.DragonType)) by.elder = e.EventTime;
+        else if (by) by.dragons++;
       } else if (e.EventName === "BaronKill") {
         lastBaron = e.EventTime;
         if (by) by.baron = e.EventTime;
@@ -110,19 +120,53 @@
       baron: lastBaron < 0 ? 1200 : lastBaron + 360,
     } : null;
     const me = meRaw ? { ...us.players.find((p) => p.raw === meRaw), gold: Math.floor(raw.activePlayer?.currentGold || 0) } : null;
-    return { time, us, them, me, classic, soul, next, result };
+    return { time, us, them, me, classic, soul, next, result, hunter, spot };
   }
 
-  // Quanto e' largo il vantaggio, tenendo conto di quanto e' avanti la partita.
-  function lead(g) {
-    const d = (k) => g.us[k] - g.them[k];
-    const points = d("kills") + d("towers") * 2.2 + d("dragons") * 1.5 + d("level") * 3 + d("cs") / 20
-      + (g.time - g.us.baron < 200 && g.us.baron >= 0 ? 4 : 0) - (g.time - g.them.baron < 200 && g.them.baron >= 0 ? 4 : 0);
-    const r = points / (3 + g.time / 60 * 0.22);
-    if (r > 2.6) return { step: 2, text: "Siete molto avanti" };
-    if (r > 0.8) return { step: 1, text: "Siete avanti" };
-    if (r >= -0.8) return { step: 0, text: "Partita in equilibrio" };
-    if (r >= -2.6) return { step: -1, text: "Siete indietro" };
+  /* ---------- dove si e' visto il loro jungler ---------- */
+
+  /*
+   * Solo dagli annunci che leggono tutti: chi ha partecipato a un'uccisione o a
+   * un mostro. 0 parte alta, 1 centro, 2 parte bassa. Fino al 14' chi sta in
+   * corsia dice dove e' successo (giusto nel 93% dei casi in top, 96% con l'ADC,
+   * 80% col support, meta' delle volte in mid); dopo no, si gira troppo.
+   */
+  const PIT = { DragonKill: [2, "al drago"], HordeKill: [0, "alle larve"], HeraldKill: [0, "all'Araldo"], BaronKill: [0, "al Barone"] };
+  function where(e, seat, hunter) {
+    if (!hunter) return null;
+    const people = [e.KillerName, ...(e.Assisters || []), e.EventName === "ChampionKill" ? e.VictimName : ""].map((n) => seat.get(bare(n))).filter(Boolean);
+    if (!people.includes(hunter)) return null;
+    if (PIT[e.EventName]) return { zone: PIT[e.EventName][0], how: PIT[e.EventName][1] };
+    if (e.EventName !== "ChampionKill" || e.EventTime > 840 || seat.get(bare(e.VictimName)) === hunter) return null;
+    const roles = new Set(people.map((p) => p.role));
+    const zone = roles.has("adc") ? 2 : roles.has("top") ? 0 : roles.has("support") ? 2 : roles.has("mid") ? 1 : -1;
+    return zone < 0 ? null : { zone, how: "in un'uccisione" };
+  }
+
+  const PLACE = ["top", "mid", "bot"];
+  /*
+   * manual: { zone, t } se qualcuno ha premuto "visto". Vale l'avvistamento piu'
+   * recente. `odds` e' dove si trova di solito un jungler dopo quel tempo:
+   * [alto, centro, basso, base], misurato sulle partite vere.
+   */
+  function hunt(g, manual = null) {
+    const p = g.hunter;
+    if (!p) return null;
+    const spot = manual && manual.t <= g.time + 5 && (!g.spot || manual.t >= g.spot.t) ? { ...manual, how: "da voi" } : g.spot;
+    const ago = spot ? Math.max(0, g.time - spot.t) : Infinity;
+    const after = B.jungle.after.findIndex((s) => ago <= s);
+    const odds = spot && after >= 0 ? B.jungle[g.time < 840 ? "early" : "late"][after][spot.zone] : null;
+    return { p, spot, ago, odds, place: spot ? PLACE[spot.zone] : "" };
+  }
+
+  /*
+   * A parole, da quanto spesso si vince in una situazione cosi' (js/odds.js).
+   */
+  function lead(p) {
+    if (p > 0.78) return { step: 2, text: "Siete molto avanti" };
+    if (p > 0.58) return { step: 1, text: "Siete avanti" };
+    if (p >= 0.42) return { step: 0, text: "Partita in equilibrio" };
+    if (p >= 0.22) return { step: -1, text: "Siete indietro" };
     return { step: -2, text: "Siete molto indietro" };
   }
 
@@ -133,18 +177,26 @@
   const COUNT = ["zero", "uno", "due", "tre", "quattro", "cinque"];
 
   /*
-   * g: partita letta da read(); us, them: analisi delle due squadre.
+   * g: partita letta da read(); us, them: analisi delle due squadre;
+   * p: probabilita' di vincere adesso.
+   * stake: quanti punti vale ogni obiettivo (js/board.js); jungle: da hunt();
+   * shop: il prossimo acquisto di chi guarda, da js/shop.js.
    * Ogni consiglio ha un `id` stabile, cosi' non lampeggia a ogni lettura,
    * e piu' opzioni tra cui scegliere.
    */
-  function advise(g, us, them) {
+  function advise(g, us, them, p, { stake = {}, jungle = null, shop = null } = {}) {
     const min = g.time / 60;
-    const state = lead(g);
+    const state = lead(p);
     const tips = [];
     const add = (weight, id, title, options) => tips.push({ weight, id, title, options: options.filter(Boolean) });
     const ago = (t) => (t < 0 ? Infinity : g.time - t);
     const alive = g.us.players.length - g.us.dead.length;
     const w = us?.who;
+    // "(+9 punti)": di quanto va meglio del previsto chi prende quell'obiettivo.
+    // Misurato sulle partite ancora aperte: in quelle quasi decise non si dice.
+    const val = (key) => (p > 0.2 && p < 0.8 && stake[key] >= 1 ? ` (+${Math.round(stake[key])} punti)` : "");
+    const dragonKey = (s) => (g.soul ? "elder" : s.dragons >= 3 ? "soul" : `dragon${s.dragons + 1}`);
+    const towerKey = min < 14 ? "tower-early" : min < 25 ? "tower-mid" : "tower-late";
 
     // Superiorita' numerica: e' il momento che vale di piu'.
     const gone = g.them.dead.filter((p) => p.back >= 8);
@@ -152,9 +204,9 @@
     if (gone.length >= 2 && alive > g.them.players.length - gone.length) {
       add(100 + gone.length, `down-${gone.length}`, `${gone.length === 5 ? "Sono tutti" : `Sono in ${COUNT[gone.length]}`} a terra, per circa ${window} secondi`, [
         g.them.inhibs || (min > 28 && gone.length >= 4) ? "Nexus, se le vostre ondate sono già avanti." : "",
-        g.next && g.time >= g.next.baron && window >= 20 && alive >= 4 ? "Barone, se avete vita e Punizione pronta." : "",
-        g.next && g.time >= g.next.dragon ? "Drago: è vivo adesso." : "",
-        "Torre nella corsia dove l'ondata è già dalla vostra parte.",
+        g.next && g.time >= g.next.baron && window >= 20 && alive >= 4 ? `Barone${val("baron")}, se avete vita e Punizione pronta.` : "",
+        g.next && g.time >= g.next.dragon ? `${g.soul ? "Drago Maggiore" : "Drago"}${val(dragonKey(g.us))}: è vivo adesso.` : "",
+        `${min >= 25 ? "Torre e inibitore" : "Torre"}${val(min >= 25 ? "inhib" : towerKey)} nella corsia dove l'ondata è già dalla vostra parte.`,
         "Se siete a poca vita: spingete e tornate in base tutti insieme.",
       ].slice(0, 4));
     }
@@ -172,24 +224,24 @@
       const label = g.soul ? "Drago Maggiore" : "Drago";
       const when = wait > 0 ? `tra ${Math.max(5, Math.round(wait / 5) * 5)} secondi` : "già vivo";
       if (near && !g.soul && g.us.dragons === 3) {
-        add(88, "soul-us", `${label} ${when}: è la vostra Anima`, [
+        add(88, "soul-us", `${label} ${when}: è la vostra Anima${val("soul")}`, [
           "Arrivate prima di loro, con visione e ultimate pronte.",
           "Usatelo come esca: chi deve fermarvi è costretto a entrare.",
         ]);
       } else if (near && !g.soul && g.them.dragons === 3) {
-        add(90, "soul-them", `${label} ${when}: a loro manca solo questo per l'Anima`, [
+        add(90, "soul-them", `${label} ${when}: a loro manca solo questo per l'Anima${val("soul")}`, [
           "Contestatelo con tutte le ultimate: è lo scontro da non saltare.",
           "Se non siete pronti, spingete due corsie adesso e costringeteli a dividersi.",
         ]);
       } else if (near && wait > -60) {
-        add(g.soul ? 86 : 62, g.soul ? "elder" : "dragon", `${label} ${when}`, [
+        add(g.soul ? 86 : 53 + (stake[dragonKey(g.us)] || 9), g.soul ? "elder" : "dragon", `${label} ${when}${val(dragonKey(g.us))}`, [
           state.step >= 0 ? "Spingete mid e bot, poi occupate la fossa per primi." : "Mettete visione e guardate quanti si presentano prima di decidere.",
           state.step < 0 || min < 14 ? "Se non è il momento, scambiatelo con una torre in top." : "",
           us?.style ? firstSentence(us.style.steps[0]) : "",
         ]);
       }
       const nash = g.next.baron - g.time;
-      if (nash > 0 && nash <= 60) add(66, "baron-soon", `Barone tra ${Math.max(5, Math.round(nash / 5) * 5)} secondi`, [
+      if (nash > 0 && nash <= 60) add(66, "baron-soon", `Barone tra ${Math.max(5, Math.round(nash / 5) * 5)} secondi${val("baron")}`, [
         "Una ward di controllo nella fossa e le corsie spinte prima che nasca.",
         "Se siete voi in vantaggio, basta minacciarlo: dovranno venire a guardare.",
       ]);
@@ -239,10 +291,54 @@
       `A ${gaps[0].p.name} l'ondata laterale più sicura, mentre gli altri stanno insieme.`,
     ]);
 
-    // Oggetti
-    if (g.me && g.me.gold >= (min > 25 ? 2200 : 1500) && min > 4 && !g.me.dead) add(54, "gold", `Hai ${Math.floor(g.me.gold / 100) * 100} di oro in tasca`, [
-      "Spingi questa ondata e torna in base.",
-      "Se nasce un obiettivo entro un minuto, compra prima di andarci.",
+    // Il loro jungler
+    if (jungle && !g.result) {
+      const { p: j, spot, ago: since, odds, place } = jungle;
+      const far = spot && (spot.zone === 0 ? "bot" : spot.zone === 2 ? "top" : "");
+      const pct = (v) => Math.round(v * 100) + "%";
+      // "nel 36%", ma "nell'86%" e "nell'1%".
+      const inPct = (v) => (/^(1|8|11|8\d)%$/.test(pct(v)) ? "nell'" : "nel ") + pct(v);
+      const pit = g.next && g.next.dragon - g.time < 40;
+      if (j.dead && j.back >= 12) add(pit ? 78 : 60, `jg-dead-${Math.round(g.time + j.back)}`, `${j.name}, il loro jungler, è a terra per ${Math.round(j.back)} secondi`, [
+        pit ? `Drago${val(dragonKey(g.us))} senza la loro Punizione.` : "Entrate nel suo bosco: campi e visione dalla parte della corsia che spinge.",
+        "Chi è in corsia può spingere senza guardarsi le spalle.",
+      ]);
+      else if (odds && since <= 60 && min < 25) add(since <= 25 ? 73 : 56, `jg-${Math.round(spot.t)}`, `${j.name} visto ${since < 8 ? "adesso " : ""}in ${place}`, [
+        far ? `${far === "top" ? "Top" : "Bot"} può spingere: in questo momento è lì solo ${inPct(odds[2 - spot.zone])} dei casi.` : "Top e bot: è a metà strada da tutti e due, spinta solo con la ward messa.",
+        `Chi è in ${place} non si allunghi ancora: ci resta ${inPct(odds[spot.zone])} dei casi.`,
+        spot.zone === 0 && pit ? `Drago${val(dragonKey(g.us))}: è dalla parte opposta.` : spot.zone === 2 && min > 6 && min < 20 ? "Larve o Araldo, se sono vivi: è dalla parte opposta." : "",
+      ]);
+      else if (min < 4.5 && min > 1.5 && !spot) {
+        const [six] = B.jungle.hits[j.id] || [0];
+        if (six >= B.jungle.average[0] + 0.03) add(49, `jg-early-${j.id}`, `${j.name} colpisce presto`, [
+          `Entro il 6' ha già partecipato a un'uccisione ${inPct(six)} delle partite: la media dei jungler è ${pct(B.jungle.average[0])}.`,
+          "Ward sul fiume prima della terza ondata, e niente scambi lunghi senza sapere dov'è.",
+        ]);
+      } else if (min >= 4 && min < 14 && since > 150) add(38, "jg-lost", `Nessuno vede ${j.name} da un po'`, [
+        "Chi è oltre metà corsia senza ward fa un passo indietro.",
+        "Appena lo vedete, segnatelo qui sotto: tutti sanno quale parte è libera.",
+      ]);
+    }
+
+    // Oggetti: cosa si puo' finire adesso, e se conviene farlo prima di un obiettivo.
+    const goal = shop?.next[0];
+    if (goal && g.me && min > 3) {
+      const cart = SHOP.basket(goal.id, g.me.items, g.me.gold);
+      const names = cart.buy.map((i) => SHOP.item(i)[0]).join(" e ");
+      const reason = goal.why.length ? `${goal.name}: ${goal.why.join(", ")}.` : "";
+      const soon = g.next ? Math.min(...[g.next.dragon, g.next.baron].map((t) => t - g.time).filter((t) => t > 25)) : Infinity;
+      const rush = soon < 110 ? `L'obiettivo nasce tra ${Math.round(soon / 5) * 5} secondi: compra e poi vacci.` : "";
+      if (cart.whole) add(g.me.dead ? 79 : rush ? 65 : 57, `buy-${goal.id}`, g.me.dead ? `Compra ${goal.name}` : `Puoi finire ${goal.name}`, [
+        g.me.dead ? `Hai ${g.me.gold} di oro, ne bastano ${goal.left}.` : `Ti costa ${goal.left} e hai ${g.me.gold}: spingi l'ondata e torna in base.`, rush, reason]);
+      else if (names && (g.me.dead || g.me.gold >= (min > 25 ? 1800 : 1200))) add(g.me.dead ? 75 : 50, `part-${goal.id}`, `${g.me.dead ? "Compra" : "Puoi comprare"} ${names}`, [
+        `Porta a ${goal.name}: poi ti mancano ${cart.left} di oro.`, rush, reason]);
+    }
+    // Chi resta indietro con i minion rispetto a chi gioca lo stesso campione.
+    const slow = min > 6 && min < 26 ? g.us.players.filter((p) => p.role !== "support").map((p) => ({ p, f: SHOP.farm({ id: p.id, role: p.role, cs: p.cs, minute: min }) }))
+      .filter((x) => x.f && x.f.z < -1.1 && x.f.gap <= -10).sort((a, b) => a.f.z - b.f.z)[0] : null;
+    if (slow) add(44, `farm-${slow.p.id}`, `${slow.p.name} ha ${-slow.f.gap} minion meno del solito`, [
+      `Di solito a questo punto ne ha ${slow.f.usual}: ${slow.p.role === "jungle" ? "prima i campi vivi, poi la prossima mossa" : "la prossima ondata laterale è sua"}.`,
+      "Dopo ogni obiettivo, prima si raccoglie quello che c'è e poi si gira la mappa.",
     ]);
     const heals = them?.who.healers || [];
     if (heals.length && min > 11 && !g.us.players.some((p) => p.items.some((i) => WOUNDS.has(i)))) add(52, "wounds", `${C.names(heals.slice(0, 2))} si cura${heals.length > 1 ? "no" : ""} molto, e nessuno di voi ha Ferita grave`, [
@@ -291,7 +387,7 @@
     return [s?.title || "Finale", [s?.late || "Restate uniti attorno agli obiettivi.", s && s.steps[1]]];
   }
 
-  const api = { read, lead, advise, championId, mmss, kda };
+  const api = { read, lead, advise, hunt, championId, mmss, kda, PLACE };
   if (typeof module !== "undefined") module.exports = api;
   else root.EloCoach = api;
 })(this);

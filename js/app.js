@@ -56,6 +56,13 @@
     games: [],
     usedFrom: 0,
     showing: false,
+    // Chi sa usare cosa: { giocatore: { campione: 0 mai, 1 ogni tanto, 2 spesso } }
+    know: {},
+    // "troll" estrae a caso, "seria" ragiona sulla draft. Ognuna ha le sue partite.
+    mode: "troll",
+    // La draft sul tavolo nella modalita' seria, e chi gioca in ogni ruolo.
+    desk: null,
+    places: TEAM.map((_, i) => "p" + i),
   };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
@@ -66,6 +73,11 @@
       state.games = saved.games || [];
       state.usedFrom = saved.usedFrom || 0;
       state.showing = !!saved.showing;
+      state.know = saved.know || {};
+      if (saved.mode === "seria") state.mode = "seria";
+      if (saved.places?.length === 5) state.places = saved.places;
+      // La draft sul tavolo e quella nel registro devono restare la stessa cosa.
+      state.desk = state.games.find((g) => g.mode === "seria" && g.ts === saved.desk?.ts) || saved.desk || null;
     }
   } catch { /* archivio assente o rovinato: si parte dai valori iniziali */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* niente archivio */ } };
@@ -74,10 +86,20 @@
   const all = () => [...champs.values()];
   const poolOpts = () => ({ flex: state.opts.flex, overrides: state.overrides });
   // La partita in scena e' sempre la piu' recente.
-  const current = () => (state.showing ? state.games[0] : null);
+  const serious = () => state.mode === "seria";
+  const drawnGames = () => state.games.filter((g) => g.mode !== "seria");
+  const ownGames = () => state.games.filter((g) => (g.mode === "seria") === serious());
+  const blankDesk = () => ({ ts: Date.now(), mode: "seria", result: "", foes: ["", "", "", "", ""], bans: [],
+    slots: D.ROLES.map((role, i) => ({ role, pid: state.places[i], name: "", champ: "", out: [] })) });
+  state.desk ||= blankDesk();
+  // Al posto della draft vera, mentre gira la partita finta.
+  let guest = null;
+  const current = () => (serious() ? guest || state.desk : state.showing ? drawnGames()[0] : null);
+  // Chi ha segnato almeno tre campioni ha descritto cosa gioca: gli altri non li usa.
+  const knowOf = (pid, id) => { const k = state.know[pid] || {}; return k[id] ?? (Object.values(k).filter((v) => v > 0).length >= 3 ? 0 : undefined); };
   // La formazione nel formato di comp.js.
-  const lineup = (g) => g.slots.map((s) => ({ role: s.role, id: s.champ }));
-  const usedIds = () => new Set(state.games.filter((g) => g.ts > state.usedFrom).flatMap((g) => g.slots.flatMap((s) => [s.champ, ...s.out])));
+  const lineup = (g) => g.slots.filter((s) => s.champ).map((s) => ({ role: s.role, id: s.champ, know: knowOf(s.pid, s.champ) }));
+  const usedIds = () => new Set(drawnGames().filter((g) => g.ts > state.usedFrom).flatMap((g) => g.slots.flatMap((s) => [s.champ, ...s.out])));
 
   /* ---------- utilita' DOM ---------- */
 
@@ -123,6 +145,19 @@
     const { cols, rows } = DD.sheet;
     const i = onSheet.get(id);
     const n = el("i", { className: "ico" });
+    n.style.backgroundSize = `${cols * 100}% ${rows * 100}%`;
+    n.style.backgroundPosition = `${(i % cols) / (cols - 1) * 100}% ${Math.floor(i / cols) / (rows - 1) * 100}%`;
+    return n;
+  }
+
+  // Stesso foglio unico per gli oggetti, nell'ordine di js/builds.js.
+  const kit = new Map(DD.kit ? Object.keys(window.EloBuilds.items).map((id, i) => [+id, i]) : []);
+  function itemIcon(id) {
+    const name = window.EloBuilds.items[id]?.[0] || "";
+    if (!kit.has(id)) return el("img", { className: "itm", alt: name, title: name, src: `${CDN}/cdn/${DD.version}/img/item/${id}.png` });
+    const { cols, rows } = DD.kit;
+    const i = kit.get(id);
+    const n = el("i", { className: "itm", title: name });
     n.style.backgroundSize = `${cols * 100}% ${rows * 100}%`;
     n.style.backgroundPosition = `${(i % cols) / (cols - 1) * 100}% ${Math.floor(i / cols) / (rows - 1) * 100}%`;
     return n;
@@ -504,6 +539,11 @@
     notice = "";
   }
 
+  function archive(g) {
+    state.games.unshift(g);
+    state.games.length = Math.min(state.games.length, 200);
+  }
+
   let notice = "";
   function draw(roles, extra = {}) {
     try {
@@ -526,19 +566,20 @@
     if (busy) return skip();
     const team = state.players.filter((p) => p.on);
     if (!team.length) return;
-    const before = state.opts.noRepeat && state.games[0]
-      ? Object.fromEntries(state.games[0].slots.map((s) => [s.pid, s.role])) : null;
+    const last = drawnGames()[0];
+    const before = state.opts.noRepeat && last
+      ? Object.fromEntries(last.slots.map((s) => [s.pid, s.role])) : null;
     const roles = D.assignRoles(team, { previous: before });
     const picks = draw(Object.values(roles));
     if (!picks) return;
     const slots = team.map((p) => ({ pid: p.id, name: p.name, role: roles[p.id], champ: picks[roles[p.id]], out: [], rerolls: 0 }));
-    const lastDare = state.games[0]?.dare;
+    const lastDare = last?.dare;
     const game = {
       ts: Date.now(), slots, result: "",
       dare: state.opts.dares ? D.pick(DARES.filter((d) => d !== lastDare)) : "",
     };
     const target = D.ROLES.map((r) => slots.find((s) => s.role === r)?.pid || null);
-    await play({ reveal: slots, target, free: [0, 1, 2, 3, 4] }, () => { state.games.unshift(game); state.games.length = Math.min(state.games.length, 100); });
+    await play({ reveal: slots, target, free: [0, 1, 2, 3, 4] }, () => archive(game));
   }
 
   // Stessi ruoli, campioni nuovi per chi non e' bloccato.
@@ -602,8 +643,8 @@
 
   function renderVerdict() {
     const g = current();
-    $("verdict").hidden = !g;
-    if (!g) return;
+    $("verdict").hidden = !g || serious();
+    if ($("verdict").hidden) return;
     const pct = Math.round(C.damageSplit(lineup(g), champs) * 100);
     $("splitA").style.width = pct + "%";
     $("labA").textContent = `Fisici ${pct}%`;
@@ -621,7 +662,7 @@
   }
 
   function record(pid) {
-    const mine = state.games.filter((g) => g.result && g.slots.some((s) => s.pid === pid));
+    const mine = ownGames().filter((g) => g.result && g.slots.some((s) => s.pid === pid));
     const w = mine.filter((g) => g.result === "W").length;
     return { w, l: mine.length - w };
   }
@@ -716,18 +757,19 @@
   const when = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   let showAll = false;
   function renderGames() {
-    const w = state.games.filter((g) => g.result === "W").length;
-    const l = state.games.filter((g) => g.result === "L").length;
+    const games = ownGames();
+    const w = games.filter((g) => g.result === "W").length;
+    const l = games.filter((g) => g.result === "L").length;
     let streak = 0;
-    const rated = state.games.filter((g) => g.result);
+    const rated = games.filter((g) => g.result);
     while (streak < rated.length && rated[streak].result === rated[0].result) streak++;
-    $("gamesText").textContent = !state.games.length
-      ? "Ancora nessuna. Le formazioni estratte finiscono qui, con il risultato."
+    $("gamesText").textContent = !games.length
+      ? serious() ? "Ancora nessuna. Le draft finiscono qui quando segnate il risultato, o da sole a fine partita con il client collegato." : "Ancora nessuna. Le formazioni estratte finiscono qui, con il risultato."
       : !rated.length ? "Segna com'è andata e tengo il conto."
       : `${w} ${w === 1 ? "vittoria" : "vittorie"}, ${l} ${l === 1 ? "sconfitta" : "sconfitte"}.` +
         (streak > 1 ? ` ${streak} ${rated[0].result === "W" ? "vinte" : "perse"} di fila.` : "");
-    const list = showAll ? state.games : state.games.slice(0, 8);
-    $("more").hidden = state.games.length <= list.length;
+    const list = showAll ? games : games.slice(0, 8);
+    $("more").hidden = games.length <= list.length;
     $("games").replaceChildren(...list.map((g) => {
       const res = el("select", { onchange: (e) => setResult(g, e.target.value) },
         new Option("Da segnare", ""), new Option("Vittoria", "W"), new Option("Sconfitta", "L"));
@@ -735,7 +777,7 @@
       res.className = g.result;
       res.setAttribute("aria-label", "Risultato");
       const del = el("button", { type: "button", className: "line", textContent: "Elimina", onclick: () => removeGame(g) });
-      const row = D.ROLES.map((r) => g.slots.find((s) => s.role === r)).filter(Boolean);
+      const row = D.ROLES.map((r) => g.slots.find((s) => s.role === r && s.champ)).filter(Boolean);
       return el("li", {},
         el("time", { textContent: when.format(g.ts) }),
         el("ul", {}, ...row.map((s) => el("li", {}, champIcon(s.champ),
@@ -745,22 +787,40 @@
   }
   function setResult(g, value) {
     g.result = value;
+    if (!state.games.includes(g)) archive(g);
     save();
     renderVerdictIfIdle();
     renderPlayers();
     renderGames();
+    teamChanged();
   }
   function removeGame(g) {
     if (busy) return;
-    if (g === current()) state.showing = false;
+    if (g === state.desk) state.desk = blankDesk();
+    else if (g === current()) state.showing = false;
     state.games = state.games.filter((x) => x !== g);
     save();
     renderAll();
   }
   const renderVerdictIfIdle = () => { if (!busy) renderVerdict(); };
 
+  function renderMode() {
+    document.body.dataset.mode = state.mode;
+    for (const m of ["troll", "seria"]) $("mode-" + m).setAttribute("aria-pressed", m === state.mode);
+  }
+  function setMode(mode) {
+    if (busy) skip();
+    if (mode === state.mode) return;
+    state.mode = mode;
+    showAll = false;
+    save();
+    renderAll();
+    scrollTo({ top: 0 });
+  }
+
   function renderAll() {
-    renderStage();
+    renderMode();
+    if (!serious()) renderStage();
     renderVerdict();
     renderPlayers();
     renderRules();
@@ -771,6 +831,8 @@
 
   /* ---------- comandi ---------- */
 
+  $("mode-troll").onclick = () => setMode("troll");
+  $("mode-seria").onclick = () => setMode("seria");
   $("go").onclick = newGame;
   $("redo").onclick = redoChampions;
   $("swap").onclick = swapPlayers;
@@ -792,22 +854,23 @@
     save();
     renderVerdict();
   };
-  $("copy").onclick = async () => {
+  async function copyTeam(button) {
     const g = current();
-    const lines = D.ROLES.map((r) => g.slots.find((s) => s.role === r)).filter(Boolean)
+    const lines = D.ROLES.map((r) => g.slots.find((s) => s.role === r && s.champ)).filter(Boolean)
       .map((s) => `${ROLE_NAME[s.role]}: ${champs.get(s.champ)?.name || s.champ} (${nameOf(s)})`);
-    const style = C.analyze(lineup(g), champs).style;
+    const style = C.analyze(lineup(g), champs)?.style;
     if (style) lines.push(`Piano: ${style.title}. ${style.line}`);
     if (g.dare) lines.push(`Sfida: ${g.dare}`);
     let ok = true;
     try { await navigator.clipboard.writeText(lines.join("\n")); } catch { ok = false; }
-    $("copy").textContent = ok ? "Copiata" : "Copia non riuscita";
-    setTimeout(() => { $("copy").textContent = "Copia la formazione"; }, 1800);
-  };
-  narrow.onchange = () => { if (!busy) renderStage(); };
+    button.textContent = ok ? "Copiata" : "Copia non riuscita";
+    setTimeout(() => { button.textContent = "Copia la formazione"; }, 1800);
+  }
+  $("copy").onclick = () => copyTeam($("copy"));
+  narrow.onchange = () => { if (!busy && !serious()) renderStage(); };
   addEventListener("keydown", (e) => {
     if (e.key === "Escape" && busy) skip();
-    if (e.code === "Space" && !e.repeat && !e.target.closest("button,a,input,select,textarea")) {
+    if (e.code === "Space" && !serious() && !e.repeat && !e.target.closest("button,a,input,select,textarea")) {
       e.preventDefault();
       newGame();
     }
@@ -838,8 +901,18 @@
   const listeners = [];
   const teamChanged = () => { for (const f of listeners) f(); };
   window.EloApp = {
-    $, el, icon, champIcon, champs, ROLE_NAME, current, lineup, nameOf, save, setResult, replace,
+    $, el, icon, champIcon, itemIcon, champs, ROLE_NAME, current, lineup, nameOf, save, setResult, replace,
     isBusy: () => busy,
+    rated: () => ownGames().filter((g) => g.result),
+    learn: (pid, id, level) => { (state.know[pid] ||= {})[id] = level; save(); },
+    knowOf, serious, copyTeam, blankDesk, players: state.players,
+    // Quello che serve alla modalita' seria (serious.js).
+    known: (pid) => state.know[pid] || {},
+    places: () => state.places,
+    newDesk: () => { state.desk = blankDesk(); save(); teamChanged(); },
+    setGuest: (g) => { guest = g; },
+    refresh: () => { save(); teamChanged(); },
+    renamed: () => { renderPlayers(); renderGames(); },
     champOf: (key) => champs.get(DD.keys[key])?.id || "",
     onTeam: (f) => { listeners.push(f); f(); },
   };
@@ -847,6 +920,6 @@
   FX.setOn(state.opts.sound);
   showVersion();
   renderAll();
-  if (current()) say("Ultima formazione estratta.");
+  if (state.showing) say("Ultima formazione estratta.");
   refresh().catch(() => { /* offline o rete bloccata: bastano i dati nel progetto */ });
 }

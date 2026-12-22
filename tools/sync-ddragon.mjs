@@ -5,7 +5,7 @@
  *   node tools/sync-ddragon.mjs --force   riscarica tutto
  *
  * Scrive js/ddragon.js e le immagini in assets/: tiles e loading un file
- * per campione, icons.webp un foglio unico.
+ * per campione, icons.webp e items.webp (oggetti) un foglio unico.
  * Per convertire le immagini serve ffmpeg.
  */
 import { execFile } from "node:child_process";
@@ -86,6 +86,17 @@ for (let i = 0; i < list.length; i += 16) {
 const rows = Math.ceil(list.length / COLS);
 await run("ffmpeg", ["-loglevel", "error", "-y", "-i", join(tmp, "icon-%03d.png"), "-vf", `crop=108:108,tile=${COLS}x${rows}`,
   "-frames:v", "1", "-c:v", "libwebp", "-quality", "82", "-compression_level", "6", join(root, "assets/icons.webp")]);
+// Stesso foglio per gli oggetti consigliati (js/builds.js), nel loro ordine.
+const { items: kit } = createRequire(import.meta.url)("../js/builds.js");
+const kitIds = Object.keys(kit);
+const piece = (i) => join(tmp, `item-${String(i).padStart(3, "0")}.png`);
+for (let i = 0; i < kitIds.length; i += 16) {
+  await Promise.all(kitIds.slice(i, i + 16).map(async (id, j) =>
+    writeFile(piece(i + j), Buffer.from(await get(`${CDN}/cdn/${version}/img/item/${id}.png`, "arrayBuffer")))));
+}
+const kitRows = Math.ceil(kitIds.length / COLS);
+await run("ffmpeg", ["-loglevel", "error", "-y", "-i", join(tmp, "item-%03d.png"), "-vf", `scale=64:64,tile=${COLS}x${kitRows}`,
+  "-frames:v", "1", "-c:v", "libwebp", "-quality", "80", "-compression_level", "6", join(root, "assets/items.webp")]);
 await rm(tmp, { recursive: true });
 console.log(`${done} immagini e ${list.length} icone scaricate`);
 
@@ -94,4 +105,4 @@ const titles = Object.fromEntries(list.map((c) => [c.id, c.title]));
 const keys = Object.fromEntries(list.map((c) => [c.key, c.id]));
 await writeFile(join(root, "js/ddragon.js"),
   "// Generato da tools/sync-ddragon.mjs: non modificare a mano.\n" +
-  `window.EloDdragon = ${JSON.stringify({ version, local: true, sheet: { cols: COLS, rows }, keys, titles }, null, 1)};\n`);
+  `window.EloDdragon = ${JSON.stringify({ version, local: true, sheet: { cols: COLS, rows }, kit: { cols: COLS, rows: kitRows }, keys, titles }, null, 1)};\n`);

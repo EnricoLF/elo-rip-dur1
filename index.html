@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Elo Rip Dur1</title>
-<meta name="claude:search" content="Randomizer di ruoli e campioni di League of Legends per una squadra di cinque. Si preme un bottone e i nomi si mescolano tra cinque portali Hextech blu e oro, uno per ruolo, poi esce un campione alla volta da un rullo che rallenta. Si possono bloccare e rilanciare i campioni, scambiare i giocatori, modificare il pool di ogni ruolo e segnare vittorie e sconfitte. Dopo l'estrazione spiega sinergie, piano di gioco, compiti e punti deboli della composizione, e la confronta con i nemici. Con un programma sul PC segue dal vivo selezione e partita dal client. Simile a elo.rip, ultimate bravery, champion randomizer.">
+<meta name="claude:search" content="Randomizer di ruoli e campioni di League of Legends per una squadra di cinque. Si preme un bottone e i nomi si mescolano tra cinque portali Hextech blu e oro, uno per ruolo, poi esce un campione alla volta da un rullo che rallenta. Si possono bloccare e rilanciare i campioni, scambiare i giocatori, modificare il pool di ogni ruolo e segnare vittorie e sconfitte. Dopo l'estrazione spiega sinergie, piano di gioco, compiti e punti deboli della composizione, e la confronta con i nemici. Seconda modalità per giocare sul serio: draft con ban e scelte consigliate da statistiche di partite vere, oggetti da comprare. Con un programma sul PC segue dal vivo selezione e partita dal client, segnala il jungler nemico e legge i consigli a voce. Simile a elo.rip, ultimate bravery, champion randomizer.">
 <meta name="theme-color" content="#010a13">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1l15 15-15 15L1 16z' fill='%23010a13' stroke='%23c8aa6e' stroke-width='2'/%3E%3Cpath d='M16 9l7 7-7 7-7-7z' fill='%230ac8b9'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,6 +21,7 @@
   <symbol id="r-adc" viewBox="0 0 34 34"><path class="dim" d="M13 20h7v-7h-7zM4 4v23l4-4V8h15l4-4z"/><path d="M30 6l-5 5v14H11l-5 5h24z"/></symbol>
   <symbol id="r-support" viewBox="0 0 34 34"><path d="M26 13c3.500 0 8-4 8-4H23l-3 3 2 7 5-2-3-4zM22 5l-1.200-2h-7.700L12 5l5 6zm-5 9l-1-1-3 15 4 3 4-3-3-15zM11 9H0s4.500 4 8 4h2l-3 4 5 2 2-7z"/></symbol>
   <symbol id="i-dice" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm2.500 7a1.700 1.700 0 1 0 0-3.400 1.700 1.700 0 0 0 0 3.400zm7 7a1.700 1.700 0 1 0 0-3.400 1.700 1.700 0 0 0 0 3.400zM12 13.700a1.700 1.700 0 1 0 0-3.400 1.700 1.700 0 0 0 0 3.400z"/></symbol>
+  <symbol id="i-crest" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2l9 3.500V12c0 5-3.700 8.300-9 10-5.300-1.700-9-5-9-10V5.500zm0 4.200L6.500 8.300V12c0 3.200 2.100 5.300 5.500 6.700 3.400-1.400 5.500-3.500 5.500-6.700V8.300zM12 8.500l3 3.500-3 4-3-4z"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M11 5.500C9 4 6 3.500 3 3.700v14.800c3-.2 6 .3 8 1.800zM13 5.500c2-1.500 5-2 8-1.800v14.800c-3-.2-6 .3-8 1.800z"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><path class="shut" d="M7 10V7.500a5 5 0 0 1 10 0V10h1.500v11h-13V10zm2.300 0h5.400V7.500a2.700 2.700 0 0 0-5.400 0z"/></symbol>
   <symbol id="i-unlock" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 9.700-1.700l-2.200.8A2.700 2.700 0 0 0 9.300 7v3h9.200v11h-13V10zm.8 2.300v6.400h8.400v-6.400z"/></symbol>
@@ -29,7 +30,7 @@
 
 <header class="bar">
   <h1>Elo Rip Dur1</h1>
-  <div class="controls">
+  <div class="controls only-troll">
     <fieldset class="seg" id="suspense">
       <legend>Suspense</legend>
       <label><input type="radio" name="suspense" id="s-rapido" value="rapido"><span>Rapida</span></label>
@@ -39,6 +40,12 @@
     <button type="button" class="icon" id="sound" aria-pressed="true" aria-label="Audio"><svg><use href="#i-sound"/></svg></button>
   </div>
 </header>
+
+<nav class="modes" aria-label="Modalità">
+  <button type="button" id="mode-troll" aria-pressed="true"><svg aria-hidden="true"><use href="#i-dice"/></svg><span><b>Per trollare</b>Ruoli e campioni a caso</span></button>
+  <button type="button" id="mode-seria" aria-pressed="false"><svg aria-hidden="true"><use href="#i-crest"/></svg><span><b>Sul serio</b>Draft dal client, scelte sui numeri</span></button>
+</nav>
+<datalist id="champNames"></datalist>
 
 <main>
   <section class="vivo" id="vivo" aria-label="Dal vivo" hidden>
@@ -59,7 +66,48 @@
     </div>
   </section>
 
-  <section class="stage" id="stage" aria-label="Estrazione">
+  <section class="desk only-seria" id="tavolo" aria-label="Draft">
+    <div class="wrap">
+      <div class="livehead" id="deskHead">
+        <div>
+          <h2>La draft</h2>
+          <p class="lead" id="deskLine"></p>
+        </div>
+        <div class="livetools">
+          <button type="button" class="ghost" id="newDesk">Nuova draft</button>
+          <button type="button" class="ghost" id="copyDesk">Copia la formazione</button>
+        </div>
+      </div>
+      <div class="banrow">
+        <button type="button" class="seat" id="banSeat" aria-pressed="false">Ban</button>
+        <div id="deskBans"></div>
+      </div>
+      <div class="table">
+        <div><h3>Voi</h3><ul class="seats" id="deskUs"></ul><div id="splitUs"></div></div>
+        <div class="picker" id="picker">
+          <h3 id="pickTitle"></h3>
+          <p class="fine" id="pickNote"></p>
+          <div class="pickbar">
+            <input type="search" id="pickSearch" placeholder="Cerca un campione" aria-label="Cerca un campione" autocomplete="off">
+            <button type="button" class="line" id="pickClear" hidden></button>
+          </div>
+          <ol id="pickList"></ol>
+          <button type="button" class="line" id="pickMore">Mostra altri</button>
+        </div>
+        <div><h3>Loro</h3><ul class="seats" id="deskThem"></ul><div id="splitThem"></div></div>
+      </div>
+      <div id="deskOdds"></div>
+      <div class="deskend" id="deskEnd">
+        <h3>Com'è andata?</h3>
+        <div class="pair">
+          <button type="button" class="solid win" id="deskWin" aria-pressed="false">Vittoria</button>
+          <button type="button" class="solid loss" id="deskLoss" aria-pressed="false">Sconfitta</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stage only-troll" id="stage" aria-label="Estrazione">
     <div class="spot" id="spot" aria-hidden="true"></div>
     <div class="booths" id="booths"></div>
     <div class="floor">
@@ -87,8 +135,8 @@
     <div class="cell">
       <h2>Com'è andata?</h2>
       <div class="pair">
-        <button type="button" class="solid" id="win" aria-pressed="false">Vittoria</button>
-        <button type="button" class="solid" id="loss" aria-pressed="false">Sconfitta</button>
+        <button type="button" class="solid win" id="win" aria-pressed="false">Vittoria</button>
+        <button type="button" class="solid loss" id="loss" aria-pressed="false">Sconfitta</button>
       </div>
       <button type="button" class="line" id="copy">Copia la formazione</button>
     </div>
@@ -107,13 +155,14 @@
       <div class="part" id="planDuos"><h3>Sinergie</h3><ul class="duos"></ul></div>
       <div class="part" id="planTime"><h3>Fase per fase</h3><ol class="time"></ol></div>
       <div class="part" id="planJobs"><h3>Un compito a testa</h3><ul class="jobs"></ul></div>
+      <div class="part" id="planShop"><h3>Cosa comprare</h3><p class="lead" id="shopText"></p><ul class="shop"></ul></div>
       <div class="part" id="planRisks"><h3>Dove rischiate</h3><ul class="risks"></ul></div>
-      <div class="part">
-        <h3>Contro chi giocate?</h3>
-        <p class="lead">Scrivi i campioni nemici e confronto le due squadre. Con il client collegato si riempie da solo.</p>
+      <div class="part" id="planOdds">
+        <h3>Quanto vincete?</h3>
+        <p class="lead">Dite chi sa usare il suo campione e scrivete i nemici: la stima si aggiorna. Con il client collegato i nemici arrivano da soli.</p>
+        <div class="foes know" id="know"></div>
         <div class="foes" id="foes"></div>
-        <button type="button" class="line" id="clearFoes" hidden>Svuota</button>
-        <datalist id="champNames"></datalist>
+        <button type="button" class="line" id="clearFoes" hidden>Svuota i nemici</button>
         <div id="versus"></div>
       </div>
     </div>
@@ -123,7 +172,7 @@
     <div class="wrap two">
       <div>
         <h2>Dal vivo, dal client di LoL</h2>
-        <p class="lead">La pagina può leggere la selezione dei campioni e la partita mentre succedono: confronto tra le due squadre, stima di vittoria e consigli in base a come sta andando.</p>
+        <p class="lead">La pagina può leggere la draft e la partita mentre succedono: scelte e ban consigliati, stima di vittoria, cosa comprare con l'oro che hai, quanto vale ogni obiettivo e dove si è visto il loro jungler.</p>
         <button type="button" class="ghost" id="demo">Guarda una partita finta</button>
       </div>
       <div>
@@ -138,7 +187,7 @@
     </div>
   </section>
 
-  <section class="band team" id="squadra">
+  <section class="band team only-troll" id="squadra">
     <div class="wrap two">
       <div>
         <h2>Squadra</h2>
@@ -160,7 +209,7 @@
     </div>
   </section>
 
-  <section class="band pool" id="campioni">
+  <section class="band pool only-troll" id="campioni">
     <div class="wrap">
       <h2>Campioni</h2>
       <p class="lead">Ogni ruolo pesca da qui. Tocca un campione per toglierlo o aggiungerlo al ruolo.</p>
@@ -171,6 +220,14 @@
       </div>
       <div class="grid" id="grid"></div>
       <p id="noMatch" hidden>Nessun campione con questo nome.</p>
+    </div>
+  </section>
+
+  <section class="band pools only-seria" id="vostri">
+    <div class="wrap">
+      <h2>I vostri campioni</h2>
+      <p class="lead" id="poolsText"></p>
+      <ul id="pools"></ul>
     </div>
   </section>
 
@@ -193,12 +250,20 @@
 <script src="js/ddragon.js"></script>
 <script src="js/draft.js"></script>
 <script src="js/traits.js"></script>
+<script src="js/damage.js"></script>
 <script src="js/comp.js"></script>
+<script src="js/stats.js"></script>
+<script src="js/board.js"></script>
+<script src="js/odds.js"></script>
+<script src="js/advisor.js"></script>
+<script src="js/builds.js"></script>
+<script src="js/shop.js"></script>
 <script src="js/coach.js"></script>
 <script src="js/demo.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/app.js"></script>
 <script src="js/plan.js"></script>
+<script src="js/serious.js"></script>
 <script src="js/live.js"></script>
 </body>
 </html>

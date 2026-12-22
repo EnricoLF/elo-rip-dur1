@@ -1,10 +1,17 @@
 # Elo Rip Dur1
 
-Randomizer per le partite di League of Legends della squadra: a ognuno dei cinque tocca un ruolo a caso e poi un campione a caso, adatto a quel ruolo. Si ispira al Team Randomizer di [elo.rip](https://elo.rip).
+Due app in una per la stessa squadra di cinque su League of Legends:
+
+- **Per trollare**: a ognuno tocca un ruolo a caso e poi un campione a caso, adatto a quel ruolo. Si ispira al Team Randomizer di [elo.rip](https://elo.rip).
+- **Sul serio**: segue la draft vera dal client e dice chi bannare e chi scegliere, con numeri presi da partite vere.
+
+In tutte e due ci sono la stima di vittoria, il piano di squadra, gli oggetti da comprare e i consigli durante la partita. I due registri delle partite restano separati.
 
 ## Come si usa
 
 Apri `index.html` nel browser: non c'è niente da installare o compilare. In alternativa `npm start` lo serve su http://localhost:8080.
+
+### Per trollare
 
 1. **Estrai la squadra**: le colonne sono sempre Top, Jungle, Mid, ADC e Support, e i nomi si mescolano finché ognuno trova il suo posto. Poi si apre un portale alla volta, dal top al support, e il rullo rallenta fino al campione. La barra spaziatrice fa partire l'estrazione, Esc la salta.
 2. Se un pick non piace, **Rilancia** lo cambia (un rilancio a testa, regolabile).
@@ -18,13 +25,20 @@ Altre regolazioni:
 - **Regole**: pick alternativi, campioni senza ripetizioni, mai lo stesso ruolo di fila, sfida della partita.
 - **Campioni**: il pool di ogni ruolo, modificabile con un tocco.
 
+### Sul serio
+
+Con il client collegato (vedi sotto) la draft si riempie da sola: ban, scelte dichiarate e confermate, di chi è il turno. Senza client si compila a mano.
+
+- **Ban**: in cima chi vi toglierebbe più punti, contando anche quanto spesso lo prendono.
+- **Scelta**: ogni campione con la percentuale di vittoria della vostra squadra se lo prendete, e i motivi in punti.
+- **I vostri campioni**: chi usa spesso un campione vince 3,6 punti in più di chi lo prova quasi da zero. Segnando almeno tre campioni a testa, i consigli ne tengono conto.
+- I nemici vengono messi nel ruolo dove si giocano di solito. Se è sbagliato si correggono con un tocco.
+
 Tutto resta salvato nel browser di chi lo usa.
 
 ## Come giocarla
 
-Sotto la formazione c'è il piano per quella composizione: come si vince, come si affronta uno scontro passo per passo, le sinergie tra i campioni, cosa fare nelle tre fasi della partita, un compito a testa e i punti deboli.
-
-Se scrivi i campioni nemici, la pagina confronta le due squadre e dà una **stima di vittoria** con le voci che la compongono. Nasce solo dalle composizioni (danni, controlli, prima linea, sinergie), non da statistiche di partite vere, e per questo resta tra il 38% e il 62%.
+Per ogni formazione, in tutte e due le modalità: come si vince, come si affronta uno scontro, le sinergie, le tre fasi della partita, un compito a testa, **cosa comprare** e i punti deboli. Con i campioni nemici si aggiungono il confronto corsia per corsia e la stima di vittoria con le voci che la compongono.
 
 ## Dal vivo, dal client di LoL
 
@@ -36,8 +50,9 @@ Una pagina web da sola non può leggere il client: serve un piccolo programma su
 
 Su Mac, o se Node.js c'è già: `npm run live`. Se il gioco è in una cartella insolita: `Avvia.bat --lol "D:\Giochi\League of Legends"`.
 
-- **Selezione**: chi ha già preso il campione estratto e chi no, ban, danni fisici e magici delle due squadre, stima, contromisure. Se un campione è bannato o preso, **Estrai un altro** lo sostituisce senza spendere rilanci.
-- **Partita**: come sta andando e che strade avete, con la possibilità di farsele leggere ad alta voce. A fine partita il risultato si segna da solo.
+- **Selezione, per trollare**: chi ha già preso il campione estratto e chi no. Se è bannato o preso, **Estrai un altro** lo sostituisce senza spendere rilanci.
+- **Selezione, sul serio**: vedi sopra. Quando tocca a voi, le scelte migliori si possono anche sentire a voce.
+- **Partita**: probabilità di vincere da quella situazione, cosa conviene fare adesso e quanto vale ogni obiettivo, prossimo acquisto di ognuno con l'oro che manca, minion rispetto al solito, dove si è visto il jungler nemico. **Leggi ad alta voce** legge i consigli importanti. A fine partita il risultato si segna da solo.
 
 Per vedere tutto senza il client c'è **Guarda una partita finta**.
 
@@ -46,6 +61,42 @@ Per vedere tutto senza il client c'è **Guarda una partita finta**.
 Il programma legge soltanto, da due indirizzi locali: il client (`/lol-gameflow/v1/gameflow-phase` e `/lol-champ-select/v1/session`) e la [Live Client Data API](https://developer.riotgames.com/docs/lol) della partita. Non accetta partite, non sceglie campioni, non tocca la memoria del gioco e non manda niente fuori dal PC.
 
 I consigli in partita usano solo ciò che i giocatori vedono già (tabellone, annunci, timer degli obiettivi) e propongono più strade. Non ci sono i tempi di ultimate e incantesimi nemici, che le [regole per le app esterne](https://support-developer.riotgames.com/hc/en-us/articles/22698698001939-League-of-Legends) vietano: meglio non aggiungerli. Riot chiede anche di registrare sul suo [portale](https://developer.riotgames.com) le app che usano l'API del client, che non è supportata ufficialmente e può cambiare senza preavviso.
+
+**Il jungler nemico.** Il gioco non dice alle app dove sono i giocatori, e leggere la minimappa dallo schermo o dalla memoria mette a rischio l'account: qui non si fa. L'app lo segnala quando partecipa a un'uccisione o prende un obiettivo, cose che annuncia già il gioco, oppure quando qualcuno preme **Visto in Top, Mid o Bot**. Da lì mostra dove si trova di solito un jungler dopo quei secondi.
+
+## Da dove vengono i numeri
+
+Dall'archivio pubblico [pocketcookies/leagueoflegends](https://huggingface.co/datasets/pocketcookies/leagueoflegends): classificate in singolo, Nord America, livello alto, patch 16.1-16.17 (gennaio-agosto 2026). L'archivio non dichiara una licenza: qui ci sono solo medie, nessuna partita e nessun nome di giocatore.
+
+Ogni modello è stato costruito sulle partite più vecchie e provato su quelle successive, mai viste prima.
+
+| Cosa | Come | Prova |
+| --- | --- | --- |
+| Stima della draft (`js/stats.js`, `js/odds.js`) | Regressione con pesi per campione e ruolo, corsie, coppie, ruoli incrociati, equilibrio dei danni e oro al 15', corretta per chi ha poche partite. 223.513 partite | Su 33.527 partite indovina il 54,1%. Quando dice 56% si vince il 56%, quando dice 40,5% si vince il 39,6% |
+| Probabilità in partita (`js/board.js`) | Uccisioni, torri, draghi, livelli, minion, anima, Barone e inibitori, con pesi che cambiano nel tempo | Indovina il 72% (66% tra il 5' e il 10', 79% tra il 20' e il 30') |
+| Valore degli obiettivi (`js/board.js`) | Quanto va meglio del previsto chi lo prende, nelle partite ancora aperte | Drago 9 punti, Barone 18, inibitore 23 |
+| Oggetti, minion, jungler (`js/builds.js`, `js/shop.js`) | Ogni acquisto è confrontato con le probabilità che la squadra aveva già in quel minuto, a parità di campione, ruolo e momento, e corretto per i nemici davanti. 35 milioni di acquisti in 223.523 partite | Nel 20% di partite più recenti, chi ha comprato l'oggetto che l'app avrebbe messo in cima è andato meglio di 1 punto (±0,2) di chi ha preso altro. La soglia di scelta è stata ritoccata guardando in parte le stesse partite: il guadagno vero può essere un po' più basso |
+
+Cosa aspettarsi davvero:
+
+- **La draft decide poco.** Tra giocatori dello stesso livello quasi tutte le partite partono tra il 44% e il 55%. Chi promette di più da una draft sta esagerando.
+- **Un oggetto giusto vale circa un punto**, a parità di partita: le percentuali grezze che si vedono in giro sono gonfiate, perché chi è già avanti compra prima. Contano di più il tipo di danni che avete contro e non restare indietro con l'oro.
+- I numeri vengono da giocatori forti in coda singola e da patch un po' più vecchie di quella attuale. Nelle prove invecchiano piano, ma un campione appena cambiato può essere fuori posto.
+
+Per rifarli da zero servono Python con numpy e msgspec, Node.js e i 16,5 GB dell'archivio:
+
+```
+zcat matches.jsonl.gz | python3 -I tools/stats/archive.py TAB 3
+python3 -I tools/stats/tables.py TAB
+node tools/stats/train.mjs TAB/partite.csv --z TAB/z.csv --out js/stats.js --dove "in Nord America, livello alto"
+python3 -I tools/stats/tables.py TAB --z TAB/z.csv
+zcat matches.jsonl.gz | python3 -I tools/stats/story.py STORIA 3 item.json
+node tools/stats/profile.mjs > profili.json
+python3 -I tools/stats/builds.py STORIA item.json profili.json
+npm run sync
+```
+
+`item.json` è quello italiano di [Data Dragon](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/it_IT/item.json).
 
 ## Metterlo online
 
@@ -58,9 +109,13 @@ I consigli in partita usano solo ciò che i giocatori vedono già (tabellone, an
 | `js/champions.js` | Ruoli classici e alternativi di ogni campione, curati a mano |
 | `js/traits.js` | Voti, tratti e consiglio per ogni campione, curati a mano |
 | `js/draft.js` | Regole di estrazione, senza interfaccia |
-| `js/comp.js` | Lettura di una composizione: piano, sinergie, stima |
-| `js/coach.js` | Lettura di una partita in corso e consigli |
+| `js/comp.js` | Lettura di una composizione: piano, sinergie, danni |
+| `js/odds.js`, `js/advisor.js` | Stima di vittoria; scelte e ban consigliati |
+| `js/shop.js` | Oggetti, spesa con l'oro che si ha, ritmo dei minion |
+| `js/coach.js` | Lettura di una partita in corso, jungler avvistato e consigli |
+| `js/stats.js`, `js/board.js`, `js/damage.js`, `js/builds.js` | I numeri, generati da `tools/stats/` |
 | `js/app.js` | Interfaccia e animazioni |
+| `js/serious.js` | La draft della modalità seria |
 | `js/plan.js`, `js/live.js` | Sezioni "Come giocarla" e "Dal vivo" |
 | `js/demo.js` | La partita finta |
 | `companion/server.mjs`, `Avvia.bat` | Il programma che si collega al client |

@@ -1,12 +1,14 @@
 /*
- * Lettura di una composizione: piano di gioco, sinergie, punti deboli e stima
- * contro un'altra squadra. Niente DOM: gira nel browser e nei test con Node.
+ * Lettura di una composizione: piano di gioco, sinergie, punti deboli e
+ * risposte a un'altra squadra. Niente DOM: gira nel browser e nei test con Node.
  *
  * Una squadra e' una lista di posti { role, id }. I nomi arrivano da `champs`,
  * una Map id -> { name, dmg, main, flex }.
  */
 (function (root) {
-  const { traitsOf } = typeof module !== "undefined" ? require("./traits.js") : root.EloTraits;
+  const node = typeof module !== "undefined";
+  const { traitsOf } = node ? require("./traits.js") : root.EloTraits;
+  const DAMAGE = node ? require("./damage.js") : root.EloDamage;
 
   const ROLES = ["top", "jungle", "mid", "adc", "support"];
   const LANE = { top: "top", jungle: "giungla", mid: "mid", adc: "bot", support: "bot" };
@@ -35,18 +37,25 @@
   }
 
   /*
-   * Quota di danni fisici, da 0 a 1. Ognuno pesa per quanto fa male secondo
-   * Riot e per l'oro che riceve nel suo ruolo: un support tank conta poco.
+   * Danni di un campione in un ruolo, misurati su partite vere (js/damage.js):
+   * [quota fisica tra fisici e magici, parte dei danni della squadra].
+   * Chi non si e' visto abbastanza in quel ruolo prende il suo tipo e la media.
    */
+  const USUAL = { top: 0.22, jungle: 0.19, mid: 0.23, adc: 0.23, support: 0.14 };
+  function damageOf(id, role, type) {
+    const seen = DAMAGE[id];
+    if (seen?.[role]) return seen[role];
+    const phys = seen ? Object.values(seen)[0][0] : { A: 1, P: 0 }[type] ?? 0.5;
+    return [phys, USUAL[role] || 0.2];
+  }
+
+  // Quota di danni fisici della squadra, da 0 a 1.
   function damageSplit(slots, champs) {
-    const team = expand(slots, champs);
-    const gold = { top: 1, jungle: 0.9, mid: 1.1, adc: 1.2, support: 0.55 };
-    let all = 0;
-    let phys = 0;
-    for (const c of team) {
-      const w = c.dmg * (gold[c.role] || 1);
-      all += w;
-      phys += w * ({ A: 1, P: 0 }[c.type] ?? 0.5);
+    let [all, phys] = [0, 0];
+    for (const c of expand(slots, champs)) {
+      const [p, share] = damageOf(c.id, c.role, c.type);
+      all += share;
+      phys += share * p;
     }
     return all ? phys / all : 0.5;
   }
@@ -370,10 +379,11 @@
   /* ---------- contro un'altra squadra ---------- */
 
   // Chi gioca dove, quando il client non lo dice: la disposizione piu' plausibile.
-  function guessRoles(ids, champs) {
+  // `likes(id, role)` puo' dare un punteggio migliore di quello dei ruoli tipici.
+  function guessRoles(ids, champs, likes) {
     const list = ids.filter(Boolean);
     let best = null;
-    const fit = (id, role) => { const c = champs.get(id); return !c ? 0.5 : c.main.includes(role) ? 3 - c.main.indexOf(role) * 0.4 : c.flex.includes(role) ? 1 : 0; };
+    const fit = likes || ((id, role) => { const c = champs.get(id); return !c ? 0.5 : c.main.includes(role) ? 3 - c.main.indexOf(role) * 0.4 : c.flex.includes(role) ? 1 : 0; });
     const walk = (i, free, score, out) => {
       if (i === list.length) { if (!best || score > best.score) best = { score, out }; return; }
       for (const r of free) walk(i + 1, free.filter((x) => x !== r), score + fit(list[i], r), [...out, { role: r, id: list[i] }]);
@@ -402,39 +412,7 @@
     return out.slice(0, 4);
   }
 
-  /*
-   * Stima del vantaggio di draft. Guarda solo le due composizioni: non usa
-   * partite vere, e per questo resta vicina al 50%. Ogni voce dice quanto pesa.
-   */
-  function estimate(us, them) {
-    const factors = [];
-    const add = (pts, text) => { if (Math.abs(pts) >= 0.5) factors.push({ pts: Math.round(pts * 10) / 10, text }); };
-    const kind = (p) => (p > 0.5 ? "fisici" : "magici");
-    const mono = (p) => { const m = Math.max(p, 1 - p); return m >= 0.88 ? 3 : m >= 0.76 ? 1.5 : 0; };
-    add(-mono(us.phys), `I vostri danni sono quasi tutti ${kind(us.phys)}`);
-    add(mono(them.phys), `I loro danni sono quasi tutti ${kind(them.phys)}`);
-    if (us.size >= 4) { if (!us.who.wall.length) add(-2.5, "Non avete una prima linea"); if (!us.who.starter) add(-2, "Non avete chi inizia"); }
-    if (them.size >= 4) { if (!them.who.wall.length) add(2.5, "Non hanno una prima linea"); if (!them.who.starter) add(2, "Non hanno chi inizia"); }
-    // Con pochi campioni scelti il confronto dice poco: pesa in proporzione.
-    const known = (us.size * them.size) / 25;
-    const cc = (sum(us.team, "cc") / us.size - sum(them.team, "cc") / them.size) * 2.2 * known;
-    add(clamp(cc, -2.5, 2.5), cc > 0 ? "Avete più controlli" : "Hanno più controlli");
-    const combo = (sum(us.synergies, "w") / us.size - sum(them.synergies, "w") / them.size) * 0.9 * known;
-    add(clamp(combo, -3, 3), combo > 0 ? "Le vostre abilità si combinano meglio" : "Le loro abilità si combinano meglio");
-    const alone = (a, b) => a.who.carry.has("X") && sum(a.who.peelers, "peel") <= 2 && b.who.divers.length >= 2;
-    if (alone(us, them)) add(-2, `${us.who.carry.name} ha poca protezione contro chi salta`);
-    if (alone(them, us)) add(2, `${them.who.carry.name} ha poca protezione contro chi salta`);
-    if (them.who.tanks.length >= 2 && !us.who.shredders.length) add(-1.5, "Pochi danni contro i loro tank");
-    if (us.who.tanks.length >= 2 && them.size >= 4 && !them.who.shredders.length) add(1.5, "Hanno pochi danni contro i vostri tank");
-    factors.sort((a, b) => Math.abs(b.pts) - Math.abs(a.pts));
-    return {
-      pct: Math.round(clamp(50 + sum(factors, "pts"), 38, 62)),
-      factors,
-      partial: us.size < 5 || them.size < 5,
-    };
-  }
-
-  const api = { ROLES, analyze, estimate, answers, guessRoles, damageSplit, names };
+  const api = { ROLES, analyze, answers, guessRoles, damageOf, damageSplit, names };
   if (typeof module !== "undefined") module.exports = api;
   else root.EloComp = api;
 })(this);

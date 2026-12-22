@@ -6,6 +6,10 @@ window.EloDdragon = {
   "cols": 14,
   "rows": 13
  },
+ "kit": {
+  "cols": 14,
+  "rows": 13
+ },
  "keys": {
   "1": "Annie",
   "2": "Olaf",

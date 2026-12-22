@@ -4,6 +4,8 @@ const { CHAMPIONS } = require("../js/champions.js");
 const C = require("../js/comp.js");
 const K = require("../js/coach.js");
 const Demo = require("../js/demo.js");
+const O = require("../js/odds.js");
+const L = require("../js/board.js");
 
 const champs = new Map(CHAMPIONS.map((c) => [c.id, c]));
 const team = (...ids) => ids.map((id, i) => ({ role: C.ROLES[i], id, name: id }));
@@ -12,7 +14,7 @@ const THEM = team("Darius", "LeeSin", "Ahri", "Caitlyn", "Soraka");
 const frames = () => Demo.script({ us: US, them: THEM, champs, keyOf: (id) => id, bans: [] }).filter((f) => f.state.game).map((f) => f.state.game);
 const A = C.analyze(US, champs);
 const B = C.analyze(THEM, champs);
-const advise = (raw) => { const g = K.read(raw, champs); return { g, ...K.advise(g, A, B) }; };
+const advise = (raw) => { const g = K.read(raw, champs); return { g, ...K.advise(g, A, B, O.now(L, g).p) }; };
 
 test("legge tabellone, obiettivi e risultato", () => {
   const g = K.read(frames().at(-1), champs);
@@ -46,7 +48,7 @@ test("riconosce i campioni in qualunque lingua", () => {
 
 test("i consigli seguono l'andamento, e lasciano sempre una scelta", () => {
   const all = frames().map(advise);
-  assert.deepEqual(all.map((x) => Math.sign(x.state.step)), [0, -1, -1, 0, 1, 1, 1]);
+  assert.deepEqual(all.map((x) => Math.sign(x.state.step)), [0, -1, -1, 1, 1, 1, 1]);
   assert.match(all[3].tips[0].title, /in tre a terra/);
   assert.ok(all[3].tips[0].options.some((o) => /Barone/.test(o)));
   assert.match(all[4].tips[0].title, /Avete il Barone/);
@@ -61,7 +63,7 @@ test("i consigli seguono l'andamento, e lasciano sempre una scelta", () => {
 
 test("le cure nemiche si segnalano solo finche' nessuno compra Ferita grave", () => {
   const raw = frames()[2];
-  const seen = (r) => K.advise(K.read(r, champs), A, B).tips.concat().some((t) => t.id === "wounds");
+  const seen = (r) => K.advise(K.read(r, champs), A, B, 0.5).tips.concat().some((t) => t.id === "wounds");
   raw.allPlayers.filter((p) => p.team === "CHAOS").forEach((p) => { p.scores.kills = 0; });
   raw.activePlayer.currentGold = 0;
   raw.events.Events = [];
@@ -69,6 +71,44 @@ test("le cure nemiche si segnalano solo finche' nessuno compra Ferita grave", ()
   assert.ok(seen(raw));
   raw.allPlayers.find((p) => p.team === "ORDER").items = [{ itemID: 3916 }];
   assert.ok(!seen(raw));
+});
+
+test("il jungler nemico si vede solo dove lo vedono tutti", () => {
+  const g = K.read(frames()[1], champs);
+  assert.equal(g.hunter.id, "LeeSin");
+  assert.deepEqual([g.spot.zone, g.spot.t], [0, 596]);
+  const h = K.hunt(g);
+  assert.equal(h.place, "top");
+  assert.ok(h.odds[0] > 0.6 && Math.abs(h.odds.reduce((a, b) => a + b) - 1) < 0.02);
+  const tip = K.advise(g, A, B, 0.4, { stake: L.stake, jungle: h }).tips.find((t) => t.id === "jg-596");
+  assert.match(tip.title, /Lee Sin visto in top/);
+  // Chi preme "visto in bot" dopo ha ragione; un segno piu' vecchio no.
+  assert.equal(K.hunt(g, { zone: 2, t: 606 }).place, "bot");
+  assert.equal(K.hunt(g, { zone: 2, t: 500 }).place, "top");
+  // Passati due minuti non si azzarda piu' niente.
+  assert.equal(K.hunt({ ...g, time: 800 }).odds, null);
+});
+
+test("un'uccisione senza il jungler, o in piena rissa, non dice dov'e'", () => {
+  const spot = (e) => {
+    const raw = frames()[1];
+    raw.events.Events = [{ EventName: "ChampionKill", Assisters: [], ...e }];
+    return K.read(raw, champs).spot;
+  };
+  assert.equal(spot({ KillerName: "them-adc", VictimName: "us-adc", EventTime: 300 }), null);
+  assert.equal(spot({ KillerName: "them-adc", VictimName: "us-adc", Assisters: ["them-jungle"], EventTime: 300 }).zone, 2);
+  assert.equal(spot({ KillerName: "them-jungle", VictimName: "us-mid", EventTime: 300 }).zone, 1);
+  assert.equal(spot({ KillerName: "them-jungle", VictimName: "us-jungle", EventTime: 300 }), null);
+  assert.equal(spot({ KillerName: "us-mid", VictimName: "them-jungle", EventTime: 300 }), null);
+  assert.equal(spot({ KillerName: "them-jungle", VictimName: "us-top", EventTime: 1500 }), null);
+  assert.equal(spot({ EventName: "BaronKill", KillerName: "them-jungle", EventTime: 1500 }).zone, 0);
+});
+
+test("il valore degli obiettivi si dice solo a partita aperta", () => {
+  const g = K.read(frames()[1], champs);
+  const title = (p) => K.advise(g, A, B, p, { stake: L.stake }).tips.find((t) => t.id === "dragon").title;
+  assert.match(title(0.5), /\+9 punti/);
+  assert.doesNotMatch(title(0.08), /punti/);
 });
 
 test("fuori dalla mappa classica niente tempi di drago e Barone", () => {
