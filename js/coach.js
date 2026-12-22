@@ -339,9 +339,9 @@
       ], `${j.name} non si vede da un po': un passo indietro`);
     }
 
-    // In corsia: quando tornare, e cosa fare prima con l'ondata.
+    // Nei primi 14 minuti: quando tornare, e in corsia cosa fare prima con l'ondata.
     const back = R.plan({ g, trip, jungle });
-    if (back) tips.push({ weight: back.weight, id: `back-${back.kind}-${trip.goal.id}`, title: back.title, options: back.options, brief: back.brief, from: back.from });
+    if (back) tips.push({ weight: back.weight, id: `back-${back.kind}-${trip.goal.id}`, title: back.title, options: back.options, brief: back.brief, from: back.from.length ? back.from : null });
 
     // Oggetti: cosa si puo' finire adesso, e se conviene farlo prima di un obiettivo.
     const goal = trip?.goal;

@@ -55,45 +55,91 @@ test("si torna quando l'oro serve a qualcosa, non a caso", () => {
 test("freezare o pushare dipende da corsia, vantaggio e jungler", () => {
   // Alla pari: spinta forte e via quando i minion toccano la torre.
   assert.equal(kind({}), "push");
-  // L'avversario e' a terra: spinta forte, rischio basso.
+  // L'avversario e' a terra: spinta forte.
   const dead = lane({ down: { mid: 25 } }).plan;
-  assert.deepEqual([dead.kind, dead.risk], ["push", "basso"]);
+  assert.equal(dead.kind, "push");
   assert.match(dead.options[0], /Ahri torna tra 25 secondi/);
-  // Avanti: ondata doppia. Indietro: freeze, e la torre rischia.
+  // Avanti: ondata doppia. Indietro: freeze.
   assert.equal(kind({ me: { level: 8, cs: 70 } }), "slow");
   const back = lane({ me: { level: 6, cs: 30 } }).plan;
-  assert.deepEqual([back.kind, back.risk], ["freeze", "alto"]);
-  assert.ok(back.options.some((o) => /Lee Sin non si sa dov'è/.test(o)));
-  assert.ok(lane({ seen: 0, me: { level: 6, cs: 30 } }).plan.options.some((o) => /Lee Sin può arrivare da top/.test(o)));
+  assert.equal(back.kind, "freeze");
   // Il loro jungler dalla nostra parte: prima freeze, anche se si e' avanti.
   const gank = lane({ seen: 1, me: { level: 8, cs: 70 } }).plan;
-  assert.deepEqual([gank.kind, gank.risk], ["freeze", "alto"]);
+  assert.equal(gank.kind, "freeze");
   assert.match(gank.options[0], /Lee Sin/);
   // Visto dall'altra parte, o a terra: si puo' spingere anche da indietro.
-  const free = lane({ role: "top", seen: 2, me: { level: 6 } }).plan;
-  assert.deepEqual([free.kind, free.risk], ["push", "basso"]);
+  assert.equal(kind({ role: "top", seen: 2, me: { level: 6 } }), "push");
   assert.equal(kind({ role: "top", me: { level: 6 }, down: { jungle: 30 } }), "push");
   // In bot contano tutti e due: uno solo a terra non basta.
   assert.match(lane({ role: "adc", down: { adc: 25, support: 20 } }).plan.options[0], /tornano tra 20 secondi/);
   assert.doesNotMatch(lane({ role: "adc", down: { adc: 25 } }).plan.options[0], /tornano/);
   assert.match(lane({ role: "support" }).plan.options[0], /Torna insieme a Miss Fortune/);
-  // Con l'Araldo in mano a loro la torre rischia.
-  const herald = lane({ events: [{ EventName: "HeraldKill", KillerName: "them-jungle", EventTime: 330 }], role: "adc" });
-  assert.equal(herald.g.them.herald, 330);
-  assert.equal(herald.plan.risk, "alto");
 });
 
-test("prima del drago si torna un minuto prima, o non si torna", () => {
+test("il rischio per la torre e' quello misurato: vantaggio, minuto, avversario a terra", () => {
+  // Quello che dicono le partite in archivio, con uno scarto di tre punti.
+  for (const [role, lead, down, min, real] of [["mid", 0, false, 7, 0.25], ["top", 0, false, 5, 0.15], ["adc", 0, false, 11, 0.29], ["top", -3, false, 10, 0.39]])
+    assert.ok(Math.abs(R.wall(role, lead, down, min) - real) < 0.03, `${role} ${lead} ${min}: ${R.wall(role, lead, down, min)}`);
+  for (const role of ["top", "mid", "adc", "support"]) {
+    for (let l = -4; l < 4; l++) assert.ok(R.wall(role, l, false, 8) > R.wall(role, l + 1, false, 8), "chi e' indietro rischia di piu'");
+    for (let m = 3; m < 11; m++) assert.ok(R.wall(role, 0, false, m) < R.wall(role, 0, false, m + 1), "piu' avanti si va, piu' si rischia");
+    assert.ok(R.wall(role, -90, false, 60) < 0.7 && R.wall(role, 90, true, 0) > 0.02);
+  }
+  assert.ok(R.wall("top", 0, true, 8) < R.wall("top", 0, false, 8));
+  assert.equal(lane({ at: 200 }).plan.risk, "basso");
+  assert.equal(lane({}).plan.risk, "medio");
+  const back = lane({ at: 11 * 60, me: { level: 5, cs: 40 } }).plan;
+  assert.equal(back.risk, "alto");
+  assert.ok(back.options.some((o) => /^Rischio per la torre alto: .* circa [45] volte su 10, anche restando\.$/.test(o)));
+});
+
+test("con meno di 500 di oro non si torna, nemmeno con l'avversario a terra", () => {
+  assert.equal(lane({ gold: 420, down: { mid: 25 } }).plan, null);
+  assert.equal(lane({ gold: 420, dragon: 7 * 60 + 80 }).plan, null);
+  assert.match(lane({ gold: 900, down: { mid: 25 } }).plan.title, /è a terra$/);
+});
+
+test("prima del drago si torna in tempo per comprare e arrivarci", () => {
   const at = 7 * 60;
   const early = lane({ at, gold: 700, dragon: at + 95 }).plan;
   assert.match(early.title, /^Recall prima del drago: nasce tra 95 secondi/);
-  assert.ok(lane({ at, dragon: at + 40 }).plan.options.some((o) => /per tornare prima è tardi/.test(o)));
+  assert.match(lane({ at, gold: 700, dragon: at + 50 }).plan.title, /^Recall prima del drago/);
+  assert.ok(lane({ at, dragon: at + 35 }).plan.options.some((o) => /arrivi a cosa iniziata/.test(o)));
+  assert.doesNotMatch(lane({ at, dragon: at + 130 }).plan.title, /drago/);
   // Chi gioca top di solito non ci va.
   assert.doesNotMatch(lane({ at, role: "top", dragon: at + 95 }).plan.title, /drago/);
 });
 
-test("fuori dalla corsia il recall tace, e ogni regola ha la sua fonte", () => {
-  for (const o of [{ role: "jungle" }, { at: 60 }, { at: 15 * 60 }, { me: { dead: true, back: 10 } }]) assert.equal(lane(o).plan, null, JSON.stringify(o));
+test("il recall di chi gioca in giungla: oro, drago, loro jungler, vita", () => {
+  const at = 7 * 60;
+  const jg = (o) => lane({ role: "jungle", at, ...o }).plan;
+  // Per lasciare i campi serve piu' oro che in corsia.
+  assert.equal(jg({ gold: 1000, me: { items: [1055, 3006] } }), null);
+  assert.match(jg({ gold: 1500, me: { items: [1055, 3006] } }).title, /^Recall: /);
+  // Prima del drago basta meno, e c'e' tempo fino a 20 secondi prima.
+  for (const wait of [95, 50, 25]) assert.match(jg({ gold: 800, dragon: at + wait }).title, new RegExp(`^Recall prima del drago: nasce tra ${wait} secondi`));
+  assert.equal(jg({ gold: 300, dragon: at + 60 }), null);
+  // Il loro jungler e' a terra: buon momento, a meno che il drago sia gia' vivo.
+  const free = jg({ gold: 800, down: { jungle: 30 } });
+  assert.equal(free.title, "Buon momento per il recall: Lee Sin è a terra");
+  assert.match(free.options[0], /torna tra 30 secondi/);
+  assert.equal(jg({ gold: 800, down: { jungle: 30 }, dragon: at - 40 }), null);
+  assert.equal(jg({ gold: 800, down: { jungle: 5 } }), null);
+  // Poca vita: si torna e basta.
+  assert.match(jg({ gold: 100, hp: 20 }).brief, /20% di vita: niente gank/);
+  assert.equal(jg({ gold: 100, hp: 30 }), null);
+  // Niente ondate, niente torre, niente guide: non le riguardano.
+  for (const gold of [100, 800, 1500, 3500]) for (const hp of [15, 90]) for (const wait of [-30, 60, 300]) for (const down of [{}, { jungle: 30 }]) {
+    const p = jg({ gold, hp, down, dragon: at + wait });
+    if (!p) continue;
+    assert.doesNotMatch(JSON.stringify(p), /ondata|freez|pusha|undefined|NaN|Infinity/);
+    assert.ok(p.brief.length <= 66 && p.options.length >= 2 && p.options.length <= 4, p.brief);
+    assert.deepEqual(p.from, []);
+  }
+});
+
+test("fuori dai primi minuti il recall tace, e ogni regola ha la sua fonte", () => {
+  for (const o of [{ role: "jungle", at: 15 * 60 }, { at: 60 }, { at: 15 * 60 }, { me: { dead: true, back: 10 } }]) assert.equal(lane(o).plan, null, JSON.stringify(o));
   const hostile = lane();
   assert.equal(R.plan({ g: { ...hostile.g, me: null }, trip: hostile.trip }), null);
   assert.equal(R.plan({ g: hostile.g, trip: null }), null);

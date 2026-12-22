@@ -71,11 +71,22 @@ Per vedere tutto il resto senza il client c'è **Guarda una partita finta**.
 
 ### Quando tornare in base
 
-Dal 2:30 al 14', per chi gioca in corsia, i consigli dicono se è il momento del recall e cosa fare prima con l'ondata: pusharla, spingerla piano per farne arrivare una doppia, o freezarla. Contano la vita, l'oro e cosa ci si compra, livelli, oggetti e minion rispetto all'avversario, chi è a terra, dove si è visto il loro jungler, il drago, l'Araldo e l'ondata col cannone.
+Dal 2:30 al 14' i consigli dicono se è il momento del recall e, per chi gioca in corsia, cosa fare prima con l'ondata: pusharla, spingerla piano per farne arrivare una doppia, o freezarla. Contano la vita, l'oro e cosa ci si compra, livelli, oggetti e minion rispetto all'avversario, chi è a terra, dove si è visto il loro jungler, il drago e l'ondata col cannone.
+
+Al jungler si dice di tornare quando ha almeno 1.300 di oro da spendere o un oggetto intero, prima del drago, quando il loro jungler è a terra (a meno che il drago sia già vivo: allora prima quello) o sotto il 25% di vita.
 
 - **La spesa.** Se l'oggetto intero non ci sta, si scelgono i pezzi che usano più oro. Quello che avanza va su stivali, oggetto dopo o un lume di controllo.
-- **Quello che il gioco non dice.** Dove si trova l'ondata e quanta vita ha la torre non arrivano alle app: per questo c'è sempre un'alternativa con il "se", e il rischio per la torre è una stima.
-- **Da dove vengono le regole.** Dalle guide di [MetaBot](https://metabot.gg/en/league/guides/when-to-recall-back-timing-economy), [Dignitas](https://dignitas.gg/articles/blogs/League-of-Legends/14101/surfs-up-a-definitive-guide-to-wave-management-in-league-of-legends), [Mobalytics](https://mobalytics.gg/lol/guides/5-best-recall-timers) e [mid.gg](https://mid.gg/guides/wave-management), lette negli estratti di un motore di ricerca e non per intero. Ogni consiglio nella pagina porta il link alle sue. Le soglie (35% di vita, 60 secondi dal drago, quanto vantaggio serve) sono scelte nostre: non sono state misurate sulle partite.
+- **Quello che il gioco non dice.** Dove si trova l'ondata e quanta vita ha la torre non arrivano alle app: per questo c'è sempre un'alternativa con il "se".
+- **Da dove vengono le regole sull'ondata.** Dalle guide di [MetaBot](https://metabot.gg/en/league/guides/when-to-recall-back-timing-economy), [Dignitas](https://dignitas.gg/articles/blogs/League-of-Legends/14101/surfs-up-a-definitive-guide-to-wave-management-in-league-of-legends), [Mobalytics](https://mobalytics.gg/lol/guides/5-best-recall-timers) e [mid.gg](https://mid.gg/guides/wave-management), lette negli estratti di un motore di ricerca e non per intero. Ogni consiglio nella pagina porta il link alle sue. Quanto vantaggio serve per freezare o spingere piano, e il 35% di vita, sono scelte nostre.
+- **Che cosa abbiamo misurato.** 115.657 partite in archivio, confrontando chi torna in un certo momento con chi resta ancora un po', a parità di ruolo, minuto, oro, vita e vantaggio:
+  - **Il momento esatto del recall conta poco.** Tornare subito costa di solito 40-90 di oro ed esperienza dopo cinque minuti, e in corsia sposta le vittorie di circa un punto al massimo. Chi promette di più da un "recall perfetto" sta esagerando.
+  - **Oro.** Tra 300 e 500 chi torna in corsia vince un po' meno (0,8 punti, ±0,6), da 900 in su no. In giungla serve più oro: sotto i 1.300 costa circa 2 punti.
+  - **Avversario a terra.** Tornare costa circa la metà: 34 invece di 60.
+  - **Drago.** Chi compra tra 90 e 30 secondi prima che nasca lo prende con la squadra 3-4 volte in più su 100. Prima o dopo il vantaggio cala, tranne per il jungler.
+  - **Torre.** Rischia di più chi è indietro e più il tempo passa: in media si passa dal 6-12% al 3' al 32-36% al 12'. Tornare o restare cambia poco, e la posizione del loro jungler quasi niente.
+  - **Vita.** Il rischio di morire nel minuto dopo sale piano, senza un gradino: 16-20% da sani, 26-28% intorno al 30% di vita, un terzo sotto il 15%.
+
+  Sono scelte fatte da persone, non un esperimento: chi torna può avere un motivo che nei dati non si vede, per esempio dove si trova l'ondata.
 
 ### Com'è andata a te
 
@@ -119,6 +130,7 @@ Ogni modello è stato costruito sulle partite più vecchie e provato su quelle s
 | Probabilità in partita (`js/board.js`) | Uccisioni, torri, draghi, livelli, minion, anima, Barone e inibitori, con pesi che cambiano nel tempo | Indovina il 72% (66% tra il 5' e il 10', 79% tra il 20' e il 30') |
 | Valore degli obiettivi (`js/board.js`) | Quanto va meglio del previsto chi lo prende, nelle partite ancora aperte | Drago 9 punti, Barone 18, inibitore 23. Comprende anche lo scontro appena vinto, quindi è gonfiato: serve solo a ordinare i consigli e non si mostra |
 | Oggetti, minion, jungler (`js/builds.js`, `js/shop.js`) | Ogni acquisto è confrontato con le probabilità che la squadra aveva già in quel minuto, a parità di campione, ruolo e momento, e corretto per i nemici davanti. 35 milioni di acquisti in 223.523 partite | Nel 20% di partite più recenti, chi ha comprato l'oggetto che l'app avrebbe messo in cima è andato meglio di 1 punto (±0,2) di chi ha preso altro. La soglia di scelta è stata ritoccata guardando in parte le stesse partite: il guadagno vero può essere un po' più basso |
+| Rischio per la torre (`js/recall.js`) | Regressione su vantaggio, minuto e avversario a terra, una per corsia. 651.800 recall in 115.657 partite | Costruita su metà delle partite e provata sull'altra metà: tra previsto e vero ci sono al massimo 4 punti |
 
 Cosa aspettarsi davvero:
 
@@ -137,6 +149,8 @@ zcat matches.jsonl.gz | python3 -I tools/stats/story.py STORIA 3 item.json
 node tools/stats/profile.mjs > profili.json
 python3 -I tools/stats/builds.py STORIA item.json profili.json
 npm run sync
+zcat matches.jsonl.gz | python3 -I tools/stats/lanes.py CORSIE 3
+python3 -I tools/stats/recall.py CORSIE
 ```
 
 `item.json` è quello italiano di [Data Dragon](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/it_IT/item.json).

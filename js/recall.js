@@ -1,11 +1,14 @@
 /*
- * Quando tornare in base durante la fase di corsia, e cosa fare prima con
- * l'ondata: spingere forte, spingere piano o tenerla ferma (freeze). Niente DOM.
+ * Quando tornare in base nei primi 14 minuti e, per chi e' in corsia, cosa fare
+ * prima con l'ondata: spingere forte, spingere piano o tenerla ferma (freeze).
+ * Niente DOM.
  *
- * Le regole vengono dalle guide in FROM, lette negli estratti di un motore di
- * ricerca il 22 dicembre 2026. Le soglie (vita, vantaggio, secondi) sono scelte
- * nostre, non misurate. Dove si trova l'ondata e quanta vita ha la torre il gioco
- * non lo dice alle app: per questo c'e' sempre un'opzione con il "se".
+ * Cosa fare con l'ondata viene dalle guide in FROM, lette negli estratti di un
+ * motore di ricerca il 22 dicembre 2026. Oro, secondi dal drago e rischio per la
+ * torre vengono da 115.657 partite (tools/stats/recall.py). Quanto vantaggio serve
+ * per freezare o spingere piano e' una scelta nostra. Dove si trova l'ondata e
+ * quanta vita ha la torre il gioco non lo dice alle app: per questo c'e' sempre
+ * un'opzione con il "se".
  */
 (function (root) {
   const node = typeof module !== "undefined";
@@ -20,6 +23,29 @@
     mid: ["mid.gg, freeze e spinta", "https://mid.gg/guides/wave-management"],
   };
 
+  // Sotto POOR chi torna perde piu' di quanto guadagna; da RICH in su no. Al jungler,
+  // che lascia i campi, ne serve di piu'.
+  const POOR = 500;
+  const RICH = 900;
+  const RICH_JUNGLE = 1300;
+  // Il drago lo prende piu' spesso chi ha comprato tra 90 e 30 secondi prima che
+  // nasca. Tra la decisione e l'acquisto ne passano una quindicina.
+  const DRAKE = [40, 105];
+  // La corsia perde una piastra o la torre entro 75 secondi: base, vantaggio, vantaggio
+  // al quadrato, avversario a terra, minuto, minuto al quadrato. Dove si trova il loro
+  // jungler e se si torna o si resta non cambiano quasi niente.
+  const WALL = {
+    top: [-2.474, -0.215, 0.007, -0.176, 0.132, 0.001],
+    mid: [-3.483, -0.156, 0.005, -0.219, 0.480, -0.021],
+    adc: [-2.614, -0.211, 0.008, 0.022, 0.204, -0.005],
+  };
+  function wall(role, lead, down, min) {
+    const w = WALL[role] || WALL.adc;
+    const l = Math.max(-4, Math.min(4, lead));
+    const m = Math.max(3, Math.min(12, min));
+    return 1 / (1 + Math.exp(-(w[0] + w[1] * l + w[2] * l * l + w[3] * (down ? 1 : 0) + w[4] * m + w[5] * m * m)));
+  }
+
   const ZONE = { top: 0, mid: 1, adc: 2, support: 2 };
   const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   const num = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ".");
@@ -32,17 +58,65 @@
     return (me.level - foe.level) + (SHOP.worth(me.items) - SHOP.worth(foe.items)) / 600 + (me.role === "support" ? 0 : (me.cs - foe.cs) / 25);
   }
 
+  // La spesa in una riga, e l'oggetto intero che si puo' finire prima del drago.
+  function basket(trip, drake) {
+    const names = SHOP.names(trip.buy);
+    const ward = trip.ward ? trip.ward.cost : 0;
+    const mins = Math.max(1, Math.round(trip.minutes));
+    return [
+      names.length ? `Spesa: ${list(names)}${trip.ward ? ` e un ${trip.ward.name}` : ""}, ${num(trip.spent + ward)} di oro.${trip.whole ? "" : ` Per ${trip.goal.name} poi mancano ${num(trip.left - trip.rest + ward)}, circa ${mins} ${mins > 1 ? "minuti" : "minuto"}.`}` : "",
+      trip.quick && drake ? `Oppure finisci subito ${trip.quick.name}: è un oggetto intero, pronto per il drago.` : "",
+    ];
+  }
+
+  /*
+   * Per chi gioca in giungla: niente ondate. Le regole vengono dalle stesse partite,
+   * non da guide.
+   */
+  function camps({ g, trip, jungle }) {
+    const me = g.me;
+    const low = me.hp !== null && me.hp !== undefined && me.hp <= 25;
+    const j = jungle?.p || null;
+    const down = !!j && j.dead && j.back >= 12;
+    const wait = g.next ? g.next.dragon - g.time : Infinity;
+    const up = wait <= 0;
+    // Chi compra negli ultimi 30 secondi in giungla arriva comunque in tempo.
+    const drake = wait > 20 && wait <= DRAKE[1];
+    const useful = trip.spent >= POOR;
+    const secs = Math.round(wait / 5) * 5;
+    let title;
+    let brief;
+    let weight;
+    let first;
+    if (low) [title, brief, weight, first] = [`Torna in base: sei al ${me.hp}% di vita`, `Torna, sei al ${me.hp}% di vita: niente gank`, 72, "Niente gank adesso: con questa vita si muore entro un minuto circa 3 volte su 10, il doppio di chi sta bene."];
+    // Il drago e' li' e il loro jungler no: prima quello.
+    else if (up && down) return null;
+    else if (drake && useful) [title, brief, weight, first] = [`Recall prima del drago: nasce tra ${secs} secondi`, `Recall prima del drago: nasce tra ${secs} s`, 67, "Chi compra nel minuto e mezzo prima prende il drago un po' più spesso di chi ci arriva senza essere tornato."];
+    else if (down && useful) [title, brief, weight, first] = [`Buon momento per il recall: ${j.name} è a terra`, `Recall adesso: ${j.name} è a terra`, 66, `${j.name} torna tra ${Math.round(j.back)} secondi: è il momento in cui tornare costa meno. Prima, se è vicino, prendi un suo campo.`];
+    else if (trip.whole || trip.spent >= RICH_JUNGLE) [title, brief, weight, first] = [trip.whole ? `Recall: puoi finire ${trip.goal.name}` : `Recall: hai l'oro per ${list(SHOP.names(trip.buy))}`, "Recall: finisci il campo e parti", 56, "Finisci il campo che stai facendo, poi parti."];
+    else return null;
+    const options = [
+      first,
+      up ? "Se invece il drago è vivo e siete in più, prima quello." : "Se invece una corsia vi chiede aiuto con il nemico sotto la vostra torre, prima quella.",
+      ...basket(trip, drake),
+    ].filter(Boolean);
+    return { kind: low ? "hold" : "camp", title, options, brief, risk: "", weight, from: [] };
+  }
+
   /*
    * g: partita da coach.js; trip: la spesa da shop.js; jungle: da coach.hunt().
    * Restituisce null se non e' il momento, altrimenti
-   * { kind, title, options, brief, from, risk, weight }.
+   * { kind, title, options, brief, from, risk, weight }. In giungla risk e' "" e from
+   * e' vuoto.
    */
   function plan({ g, trip, jungle = null }) {
     const me = g.me;
-    if (!me || !trip || g.result || !g.rift || me.dead || !(me.role in ZONE)) return null;
+    if (!me || !trip || g.result || !g.rift || me.dead) return null;
     const min = g.time / 60;
     // Dopo il 14' le corsie si sciolgono e le regole cambiano.
     if (min < 2.5 || min >= 14) return null;
+    if (me.role === "jungle") return camps({ g, trip, jungle });
+    if (!(me.role in ZONE)) return null;
 
     const foe = g.them.players.find((p) => p.role === me.role) || null;
     const lane = me.role === "adc" || me.role === "support" ? g.them.players.filter((p) => p.role === "adc" || p.role === "support") : foe ? [foe] : [];
@@ -57,25 +131,25 @@
     const far = !!j && (j.dead && j.back >= 12 || (seen >= 0 && Math.abs(seen - ZONE[me.role]) === 2));
     const near = !!j && !j.dead && seen === ZONE[me.role];
 
-    // Il drago: tornare almeno un minuto prima. Chi gioca top di solito non ci va.
+    // Il drago. Chi gioca top di solito non ci va.
     const wait = g.next && me.role !== "top" ? g.next.dragon - g.time : Infinity;
-    const drake = wait > 60 && wait <= 120;
-    const rush = wait > 0 && wait <= 60;
+    const drake = wait > DRAKE[0] && wait <= DRAKE[1];
+    const rush = wait > 0 && wait <= DRAKE[0];
 
     /* ---------- perche' tornare ---------- */
 
     const names = SHOP.names(trip.buy);
-    const big = trip.whole || trip.spent >= 800;
+    const big = trip.whole || trip.spent >= RICH;
     // Quanto manca al prossimo pezzo che conta: se basta un'ondata, conviene aspettarla.
-    const steps = [trip.goal.left, ...trip.goal.missing.map((m) => m.cost).filter((c) => c >= 800)].map((c) => c - me.gold).filter((c) => c > 0);
+    const steps = [trip.goal.left, ...trip.goal.missing.map((m) => m.cost).filter((c) => c >= RICH)].map((c) => c - me.gold).filter((c) => c > 0);
     const short = steps.length ? Math.min(...steps) : Infinity;
     const almost = !trip.whole && short <= trip.rate / 2 ? Math.ceil(short) : 0;
-    const useful = trip.spent >= 300;
+    const useful = trip.spent >= POOR;
 
     let title = "";
     let weight = 0;
     if (low) [title, weight] = [`Torna in base: sei al ${me.hp}% di vita`, 72];
-    else if (away && (big || useful && (almost || trip.spent >= 400))) [title, weight] = [`Buon momento per il recall: ${lane.length > 1 ? "sono tutti e due" : `${them} è`} a terra`, 71];
+    else if (away && (big || useful)) [title, weight] = [`Buon momento per il recall: ${lane.length > 1 ? "sono tutti e due" : `${them} è`} a terra`, 71];
     else if (drake && useful) [title, weight] = [`Recall prima del drago: nasce tra ${Math.round(wait / 5) * 5} secondi`, 67];
     else if (almost) [title, weight] = [`Ancora un'ondata e poi recall: ti mancano ${num(almost)} di oro`, 47];
     else if (trip.whole) [title, weight] = [`Recall: puoi finire ${trip.goal.name}`, 60];
@@ -102,35 +176,29 @@
 
     /* ---------- cosa si rischia ---------- */
 
-    const herald = g.them.herald >= 0 && g.time - g.them.herald < 240;
-    const risk = away ? ["basso", `${lane.length > 1 ? "sono a terra" : `${them} è a terra`}`]
-      : herald ? ["alto", "hanno preso da poco l'Araldo"]
-      : near ? ["alto", `${them} e ${j.name} sono dalla stessa parte`]
-      : lead <= -1 && !far ? ["alto", `${them} è avanti e ${!j ? "può spingere da solo" : seen >= 0 ? `${j.name} può arrivare da ${jungle.place}` : `${j.name} non si sa dov'è`}`]
-      : far ? ["basso", `${j.name} è ${j.dead ? "a terra" : "dall'altra parte"}`]
-      : ["medio", "sale se lasci l'ondata a metà corsia"];
+    const odds = wall(me.role, lead, !!away, min);
+    const risk = odds < 0.15 ? "basso" : odds < 0.3 ? "medio" : "alto";
+    const tenth = Math.max(1, Math.round(odds * 10));
 
     const options = [
       wave + with_,
       kind === "push" || kind === "slow" ? "Se invece l'ondata sta già venendo verso la tua torre, fermala prima: partendo adesso perdi minion e piastre."
         : "Se invece i tuoi minion stanno già arrivando alla loro torre, parti subito: è il momento in cui perdi meno.",
-      `Rischio per la torre, a stima: ${risk[0]}, ${risk[1]}.`,
-      rush ? `Drago tra ${Math.max(5, Math.round(wait / 5) * 5)} secondi: per tornare prima è tardi, compra dopo.`
+      `Rischio per la torre ${risk}: in corsie così, entro un minuto cade una piastra o la torre circa ${tenth === 1 ? "una volta" : `${tenth} volte`} su 10, anche restando.`,
+      rush ? `Drago tra ${Math.max(5, Math.round(wait / 5) * 5)} secondi: se parti adesso arrivi a cosa iniziata.`
         : cannon ? "Sta arrivando l'ondata col cannone: prendila prima di partire." : "",
-      names.length ? `Spesa: ${list(names)}${trip.ward ? ` e un ${trip.ward.name}` : ""}, ${num(trip.spent + (trip.ward ? trip.ward.cost : 0))} di oro.${trip.whole ? "" : ` Per ${trip.goal.name} poi mancano ${num(trip.left - trip.rest + (trip.ward ? trip.ward.cost : 0))}, circa ${Math.max(1, Math.round(trip.minutes))} ${Math.round(trip.minutes) > 1 ? "minuti" : "minuto"}.`}` : "",
-      trip.quick && drake ? `Oppure finisci subito ${trip.quick.name}: è un oggetto intero, pronto per il drago.` : "",
+      ...basket(trip, drake),
     ].filter(Boolean);
     if (rush || cannon || drake) from = [...from, "timers"];
     // Tutto in una frase, per il riquadro sopra il gioco.
     const how = { push: "pusha forte prima", slow: "prima due ondate insieme", freeze: "prima freeza", hold: "resta sotto torre" }[kind];
     const brief = low ? `Torna, sei al ${me.hp}% di vita: ${away ? how : "niente spinta"}`
-      : rush && !away ? `Drago tra ${Math.max(5, Math.round(wait / 5) * 5)} s: recall dopo`
       : almost && !drake && !away ? `Ancora un'ondata, ${num(almost)} di oro, poi recall: ${how}`
-      : `Recall${drake ? " prima del drago" : ""}: ${how}, rischio torre ${risk[0]}`;
-    return { kind, title, options, brief, risk: risk[0], weight, from: [...new Set(from)].map((k) => FROM[k]) };
+      : `Recall${drake ? " prima del drago" : ""}: ${how}, rischio torre ${risk}`;
+    return { kind, title, options, brief, risk, weight, from: [...new Set(from)].map((k) => FROM[k]) };
   }
 
-  const api = { plan, edge, num, FROM };
+  const api = { plan, edge, wall, num, FROM };
   if (node) module.exports = api;
   else root.EloRecall = api;
 })(typeof window !== "undefined" ? window : this);
