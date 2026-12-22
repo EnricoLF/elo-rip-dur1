@@ -90,6 +90,8 @@ await rm(tmp, { recursive: true });
 console.log(`${done} immagini e ${list.length} icone scaricate`);
 
 const titles = Object.fromEntries(list.map((c) => [c.id, c.title]));
+// Il client di gioco chiama i campioni per numero.
+const keys = Object.fromEntries(list.map((c) => [c.key, c.id]));
 await writeFile(join(root, "js/ddragon.js"),
   "// Generato da tools/sync-ddragon.mjs: non modificare a mano.\n" +
-  `window.EloDdragon = ${JSON.stringify({ version, local: true, sheet: { cols: COLS, rows }, titles }, null, 1)};\n`);
+  `window.EloDdragon = ${JSON.stringify({ version, local: true, sheet: { cols: COLS, rows }, keys, titles }, null, 1)};\n`);

@@ -2,6 +2,7 @@
 {
   const { CHAMPIONS, inferRoles } = window.EloChampions;
   const D = window.EloDraft;
+  const C = window.EloComp;
   const FX = window.EloAudio;
   const DD = window.EloDdragon;
   const CDN = "https://ddragon.leagueoflegends.com";
@@ -74,6 +75,8 @@
   const poolOpts = () => ({ flex: state.opts.flex, overrides: state.overrides });
   // La partita in scena e' sempre la piu' recente.
   const current = () => (state.showing ? state.games[0] : null);
+  // La formazione nel formato di comp.js.
+  const lineup = (g) => g.slots.map((s) => ({ role: s.role, id: s.champ }));
   const usedIds = () => new Set(state.games.filter((g) => g.ts > state.usedFrom).flatMap((g) => g.slots.flatMap((s) => [s.champ, ...s.out])));
 
   /* ---------- utilita' DOM ---------- */
@@ -468,6 +471,7 @@
     skipping = false;
     $("verdict").hidden = true;
     renderTools();
+    teamChanged();
     const reels = new Map(reveal.map((s) => [s, calm.matches ? [] : planReel(s, pace)]));
     for (const s of reveal) clearBooth(boothOf(s), target ? [] : ["locked"]);
     // In una partita nuova si richiudono anche i posti rimasti vuoti.
@@ -582,20 +586,31 @@
     await play({ reveal: [next] }, () => { g.slots = g.slots.map((s) => (s === slot ? next : s)); });
   }
 
+  // Campione bannato o preso dagli altri: se ne estrae uno nuovo senza spendere rilanci.
+  async function replace(role, gone) {
+    const g = current();
+    const slot = g?.slots.find((s) => s.role === role);
+    if (busy || !slot) return;
+    const picks = draw([role], { taken: [...gone, ...g.slots.map((s) => s.champ)], used: state.opts.fearless ? [...usedIds()] : [] });
+    if (!picks) return;
+    notice = "";
+    const next = { ...slot, champ: picks[role], out: [...slot.out, slot.champ], keep: false };
+    await play({ reveal: [next] }, () => { g.slots = g.slots.map((s) => (s === slot ? next : s)); });
+  }
+
   /* ---------- pannelli ---------- */
 
   function renderVerdict() {
     const g = current();
     $("verdict").hidden = !g;
     if (!g) return;
-    const share = D.physicalShare(g.slots.map((s) => champs.get(s.champ)).filter(Boolean));
-    const pct = Math.round(share * 100);
+    const pct = Math.round(C.damageSplit(lineup(g), champs) * 100);
     $("splitA").style.width = pct + "%";
     $("labA").textContent = `Fisici ${pct}%`;
     $("labP").textContent = `Magici ${100 - pct}%`;
     $("compText").textContent =
-      pct === 100 ? "Tutto fisico: dall'altra parte stanno già comprando armatura." :
-      pct === 0 ? "Tutto magico: un po' di resistenza magica e siamo a casa." :
+      pct >= 97 ? "Tutto fisico: dall'altra parte stanno già comprando armatura." :
+      pct <= 3 ? "Tutto magico: un po' di resistenza magica e siamo a casa." :
       pct >= 75 ? "Quasi tutto fisico: occhio a chi compra armatura." :
       pct <= 25 ? "Quasi tutto magico: occhio a chi compra resistenza magica." :
       "Danni misti: non sapranno cosa comprare per difendersi.";
@@ -751,6 +766,7 @@
     renderRules();
     renderPool();
     renderGames();
+    teamChanged();
   }
 
   /* ---------- comandi ---------- */
@@ -780,6 +796,8 @@
     const g = current();
     const lines = D.ROLES.map((r) => g.slots.find((s) => s.role === r)).filter(Boolean)
       .map((s) => `${ROLE_NAME[s.role]}: ${champs.get(s.champ)?.name || s.champ} (${nameOf(s)})`);
+    const style = C.analyze(lineup(g), champs).style;
+    if (style) lines.push(`Piano: ${style.title}. ${style.line}`);
     if (g.dare) lines.push(`Sfida: ${g.dare}`);
     let ok = true;
     try { await navigator.clipboard.writeText(lines.join("\n")); } catch { ok = false; }
@@ -805,6 +823,7 @@
     DD.version = versions[0];
     for (const c of Object.values(data)) {
       DD.titles[c.id] = c.title;
+      DD.keys[c.key] = c.id;
       if (!champs.has(c.id)) {
         const { attack = 0, magic = 0 } = c.info || {};
         champs.set(c.id, { id: c.id, name: c.name, dmg: magic > attack ? "P" : "A", ...inferRoles(c.tags) });
@@ -814,6 +833,16 @@
     if (!busy) renderAll();
   }
   const showVersion = () => { $("version").textContent = DD.version ? `${champs.size} campioni, patch ${DD.version.split(".").slice(0, 2).join(".")}.` : `${champs.size} campioni.`; };
+
+  // Quello che serve a plan.js e live.js, caricati dopo questo file.
+  const listeners = [];
+  const teamChanged = () => { for (const f of listeners) f(); };
+  window.EloApp = {
+    $, el, icon, champIcon, champs, ROLE_NAME, current, lineup, nameOf, save, setResult, replace,
+    isBusy: () => busy,
+    champOf: (key) => champs.get(DD.keys[key])?.id || "",
+    onTeam: (f) => { listeners.push(f); f(); },
+  };
 
   FX.setOn(state.opts.sound);
   showVersion();

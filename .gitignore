@@ -1,0 +1,4 @@
+node_modules/
+# Copia di Node.js scaricata da Avvia.bat
+companion/node.exe
+companion/node.exe.part

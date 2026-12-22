@@ -5,6 +5,7 @@
   "description": "Randomizer di ruoli e campioni di League of Legends per una squadra di cinque",
   "scripts": {
     "start": "npx --yes http-server -c-1 -p 8080 .",
+    "live": "node companion/server.mjs",
     "test": "node --test",
     "sync": "node tools/sync-ddragon.mjs"
   },

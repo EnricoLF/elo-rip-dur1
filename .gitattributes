@@ -1,0 +1,2 @@
+# Windows vuole i ritorni a capo suoi: git non deve toccarli.
+*.bat -text

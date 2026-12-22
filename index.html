@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Elo Rip Dur1</title>
-<meta name="claude:search" content="Randomizer di ruoli e campioni di League of Legends per una squadra di cinque. Si preme un bottone e i nomi si mescolano tra cinque portali Hextech blu e oro, uno per ruolo, poi esce un campione alla volta da un rullo che rallenta. Si possono bloccare e rilanciare i campioni, scambiare i giocatori, modificare il pool di ogni ruolo e segnare vittorie e sconfitte. Simile a elo.rip, ultimate bravery, champion randomizer.">
+<meta name="claude:search" content="Randomizer di ruoli e campioni di League of Legends per una squadra di cinque. Si preme un bottone e i nomi si mescolano tra cinque portali Hextech blu e oro, uno per ruolo, poi esce un campione alla volta da un rullo che rallenta. Si possono bloccare e rilanciare i campioni, scambiare i giocatori, modificare il pool di ogni ruolo e segnare vittorie e sconfitte. Dopo l'estrazione spiega sinergie, piano di gioco, compiti e punti deboli della composizione, e la confronta con i nemici. Con un programma sul PC segue dal vivo selezione e partita dal client. Simile a elo.rip, ultimate bravery, champion randomizer.">
 <meta name="theme-color" content="#010a13">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1l15 15-15 15L1 16z' fill='%23010a13' stroke='%23c8aa6e' stroke-width='2'/%3E%3Cpath d='M16 9l7 7-7 7-7-7z' fill='%230ac8b9'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -41,6 +41,24 @@
 </header>
 
 <main>
+  <section class="vivo" id="vivo" aria-label="Dal vivo" hidden>
+    <div class="wrap">
+      <div class="livehead">
+        <div>
+          <p class="tag" id="demoTag" hidden>Partita finta</p>
+          <h2 id="liveTitle"></h2>
+          <p class="lead" id="liveLine"></p>
+        </div>
+        <div class="livetools">
+          <span id="liveClock"></span>
+          <button type="button" class="ghost" id="voice" aria-pressed="false">Leggi ad alta voce</button>
+          <button type="button" class="ghost" id="stopDemo" hidden>Chiudi la prova</button>
+        </div>
+      </div>
+      <div id="liveBody"></div>
+    </div>
+  </section>
+
   <section class="stage" id="stage" aria-label="Estrazione">
     <div class="spot" id="spot" aria-hidden="true"></div>
     <div class="booths" id="booths"></div>
@@ -73,6 +91,50 @@
         <button type="button" class="solid" id="loss" aria-pressed="false">Sconfitta</button>
       </div>
       <button type="button" class="line" id="copy">Copia la formazione</button>
+    </div>
+  </section>
+
+  <section class="band plan" id="piano" aria-label="Come giocarla" hidden>
+    <div class="wrap">
+      <div class="two">
+        <div>
+          <h2 id="planTitle"></h2>
+          <p class="lead" id="planLine"></p>
+          <ol class="steps" id="planSteps"></ol>
+        </div>
+        <div id="planBars"></div>
+      </div>
+      <div class="part" id="planDuos"><h3>Sinergie</h3><ul class="duos"></ul></div>
+      <div class="part" id="planTime"><h3>Fase per fase</h3><ol class="time"></ol></div>
+      <div class="part" id="planJobs"><h3>Un compito a testa</h3><ul class="jobs"></ul></div>
+      <div class="part" id="planRisks"><h3>Dove rischiate</h3><ul class="risks"></ul></div>
+      <div class="part">
+        <h3>Contro chi giocate?</h3>
+        <p class="lead">Scrivi i campioni nemici e confronto le due squadre. Con il client collegato si riempie da solo.</p>
+        <div class="foes" id="foes"></div>
+        <button type="button" class="line" id="clearFoes" hidden>Svuota</button>
+        <datalist id="champNames"></datalist>
+        <div id="versus"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band link" id="collega">
+    <div class="wrap two">
+      <div>
+        <h2>Dal vivo, dal client di LoL</h2>
+        <p class="lead">La pagina può leggere la selezione dei campioni e la partita mentre succedono: confronto tra le due squadre, stima di vittoria e consigli in base a come sta andando.</p>
+        <button type="button" class="ghost" id="demo">Guarda una partita finta</button>
+      </div>
+      <div>
+        <ol class="steps" id="howto">
+          <li><a href="https://github.com/EnricoLF/elo-rip-dur1/archive/refs/heads/claude/busy-brown-i05kr2.zip" target="_blank" rel="noopener">Scarica lo zip</a> sul PC Windows di chi gioca e scompattalo.</li>
+          <li>Fai doppio clic su <b>Avvia.bat</b> e lascia aperta la finestra nera.</li>
+          <li>Si apre questa stessa pagina: da lì in poi si collega da sola a ogni partita.</li>
+        </ol>
+        <p id="linkState" role="status" hidden></p>
+        <p class="fine">Legge soltanto. Non accetta partite, non sceglie campioni e non tocca la memoria del gioco. In partita usa solo quello che vedete già sul tabellone.</p>
+      </div>
     </div>
   </section>
 
@@ -130,7 +192,13 @@
 <script src="js/champions.js"></script>
 <script src="js/ddragon.js"></script>
 <script src="js/draft.js"></script>
+<script src="js/traits.js"></script>
+<script src="js/comp.js"></script>
+<script src="js/coach.js"></script>
+<script src="js/demo.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/app.js"></script>
+<script src="js/plan.js"></script>
+<script src="js/live.js"></script>
 </body>
 </html>

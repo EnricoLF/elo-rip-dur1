@@ -99,14 +99,7 @@
     return { picks: result, recycled };
   }
 
-  // Quota di danno fisico della squadra, da 0 (tutto magico) a 1 (tutto fisico).
-  function physicalShare(champs) {
-    if (!champs.length) return 0.5;
-    const w = { A: 1, H: 0.5, P: 0 };
-    return champs.reduce((s, c) => s + (w[c.dmg] ?? 0.5), 0) / champs.length;
-  }
-
-  const api = { ROLES, randInt, pick, shuffle, pool, assignRoles, assignChampions, physicalShare };
+  const api = { ROLES, randInt, pick, shuffle, pool, assignRoles, assignChampions };
   if (typeof module !== "undefined") module.exports = api;
   else root.EloDraft = api;
 })(this);
