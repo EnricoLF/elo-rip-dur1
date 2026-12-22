@@ -108,7 +108,7 @@ Lo accende una persona sola, sullo stesso PC dove è aperto `Avvia.bat`. La prim
 
 `/prova` fa dire una frase, `/esci` lo manda via, e se resta solo esce da sé. Nella pagina, **Voce su Discord** lo zittisce senza mandarlo via. Il volume si regola con il tasto destro sul bot, ognuno per sé.
 
-- **Non vede lo schermo condiviso.** Discord non dà ai bot il video di chi condivide. Non serve: i consigli arrivano dalla partita di chi ha l'app aperta.
+- **Non vede lo schermo condiviso.** Non risulta un modo ufficiale per farlo: quelli che si trovano vanno contro le regole di Discord. Non serve: i consigli arrivano dalla partita di chi ha l'app aperta.
 - **Niente minimappa.** Quello che l'app legge dalla minimappa resta a chi l'ha accesa e non arriva mai al bot.
 - **Non ascolta e non legge.** Entra con l'audio in ingresso spento e chiede solo i permessi per entrare e parlare.
 - **La voce** è quella italiana di Windows. Se manca, il bot scrive come aggiungerla.
