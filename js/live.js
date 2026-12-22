@@ -331,9 +331,10 @@
   let shown = "";
   const NOTE = {
     opening: "Apro il riquadro.",
-    on: "In partita tieni premuto Tab: a sinistra compaiono i consigli, sul tabellone l'oro speso in oggetti da ognuno, e tutto sparisce quando lo lasci. Il gioco deve essere a schermo intero senza bordi. Riot non ha approvato quest'app: il rischio per l'account è di chi gioca.",
+    on: "In partita tieni premuto Tab: a sinistra compaiono i consigli, sul tabellone l'oro speso in oggetti da ognuno, e tutto sparisce quando lo lasci. Il gioco deve essere a schermo intero senza bordi.",
     error: "Windows non ha aperto il riquadro. Il motivo è scritto nella finestra nera di Avvia.bat. Puoi riprovare con il bottone.",
   };
+  const RISK = " Riot non ha approvato quest'app: il rischio per l'account è di chi gioca.";
   async function ask(body) {
     try {
       const res = await fetch("/overlay", body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
@@ -345,8 +346,9 @@
     $("overlay").setAttribute("aria-pressed", wanted);
     $("overlay").textContent = wanted ? "In gioco con Tab: acceso" : "Mostra in gioco con Tab";
     // Se con Tab non si e' visto niente, prima il motivo.
-    const note = wanted || glass.state === "error" ? glass.why || NOTE[glass.state] || "" : "";
-    $("overlayNote").classList.toggle("bad", !!glass.why);
+    const on = glass.state === "on";
+    const note = wanted || glass.state === "error" ? ((on && (glass.why || glass.seen)) || NOTE[glass.state] || "") + (on ? RISK : "") : "";
+    $("overlayNote").classList.toggle("bad", on && !!glass.why);
     if ($("overlayNote").textContent !== note) $("overlayNote").textContent = note;
     $("overlayNote").hidden = !note;
     if (glass.state === "opening") setTimeout(ask, 1000);
@@ -469,7 +471,13 @@
     try { before = localStorage.getItem(KEEP); } catch { /* si parte spenti */ }
     wanted = glass.can && !!before;
     const feed = new EventSource("/live");
-    feed.onmessage = (e) => { state = JSON.parse(e.data); if (!demo) render(); else renderLink(); };
+    feed.onmessage = (e) => {
+      const phase = state?.phase;
+      state = JSON.parse(e.data);
+      if (!demo) render(); else renderLink();
+      // Tra una partita e l'altra le impostazioni del gioco possono essere cambiate.
+      if (wanted && phase !== state.phase) ask();
+    };
     feed.addEventListener("bot", (e) => { bot = e.data === "1"; showBot(); });
     // Anche dopo che il programma e' stato chiuso e riaperto.
     feed.onopen = () => { linked = true; renderLink(); if (wanted) wantOverlay(true); };

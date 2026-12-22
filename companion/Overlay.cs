@@ -14,7 +14,8 @@
  *
  * Su stdout scrive, una volta per volta, com'e' andata quando si preme Tab: "!vista",
  * "!schermo" (il gioco e' a schermo intero e copre tutto), "!vuoto" (niente da
- * mostrare), "!altro" (davanti non c'e' il gioco), "!tasto" (Tab non arriva mai).
+ * mostrare), "!altro" e il tipo di finestra che c'era davanti al posto del gioco,
+ * "!tasto" (in partita Tab non arriva mai).
  *
  * Scritto in C# 5, quello che ogni Windows 10 e 11 sa gia' compilare.
  */
@@ -112,7 +113,7 @@ public class EloOverlay : Form
         IntPtr top = GetForegroundWindow();
         bool playing = IsGame(top);
         IntPtr game = trial ? GetDesktopWindow() : any && tab && playing ? top : IntPtr.Zero;
-        if (!trial) Explain(any, tab, playing);
+        if (!trial) Explain(any, tab, playing, top);
         if (game != IntPtr.Zero && (!shown || stale)) Place(game);
         else if (game == IntPtr.Zero && shown) { ShowWindow(Handle, 0); shown = false; }
     }
@@ -122,18 +123,27 @@ public class EloOverlay : Form
         StringBuilder name = new StringBuilder(128);
         GetWindowTextW(w, name, name.Capacity);
         if (name.ToString() == GAME) return true;
-        name.Length = 0;
-        GetClassNameW(w, name, name.Capacity);
-        return name.ToString() == KIND;
+        return Kind(w) == KIND;
     }
 
-    void Explain(bool any, bool tab, bool playing)
+    static string Kind(IntPtr w)
+    {
+        StringBuilder name = new StringBuilder(128);
+        GetClassNameW(w, name, name.Capacity);
+        return name.ToString();
+    }
+
+    void Explain(bool any, bool tab, bool playing, IntPtr top)
     {
         // Circa 33 giri al secondo: un tocco di Tab sotto i due decimi non conta.
         held = tab ? held + 1 : 0;
-        if (tab) pressed = true;
+        // Conta solo in partita: un Tab premuto prima, sul desktop, non dice niente.
+        if (tab && playing) pressed = true;
         if (playing) front++;
-        if (held == 7) Say(!playing ? "altro" : !any ? "vuoto" : Covered() ? "schermo" : "vista");
+        if (held == 7 && playing) Say(!any ? "vuoto" : Covered() ? "schermo" : "vista");
+        // Tab sul desktop o nel browser non conta: si dice solo a partita in corso, e
+        // solo se la finestra del gioco non si e' mai riconosciuta.
+        else if (held == 7 && any && front == 0) Say("altro " + Kind(top));
         else if (!pressed && front == 33 * 180) Say("tasto");
     }
 

@@ -40,12 +40,15 @@ const SAMPLE = [{ tone: "first", title: "Il riquadro funziona", lines: ["In part
 const WHY = {
   schermo: "Ho visto Tab, ma il gioco è a schermo intero e copre il riquadro. Nelle impostazioni video del gioco scegli Senza bordi.",
   altro: "Ho visto Tab, ma davanti non c'era la finestra della partita.",
-  vuoto: "Ho visto Tab, ma non c'è ancora niente da mostrare.",
-  tasto: "Il gioco è davanti da tre minuti e Tab non mi arriva. Succede se il gioco è aperto come amministratore.",
+  vuoto: "Ho visto Tab, ma non ho consigli da mostrare. Tieni questa pagina aperta, davanti alle altre schede della sua finestra.",
+  tasto: "Il gioco è davanti da tre minuti e Tab non mi arriva. Se lo hai premuto, di solito vuol dire che il gioco è aperto come amministratore.",
 };
+// La finestra sa di essersi aperta, non se il gioco la copre: lo dice solo chi guarda.
+const SEEN = "Con Tab ho aperto il riquadro. Se non l'hai visto, lo copriva il gioco: nelle sue impostazioni video scegli Senza bordi.";
 
 /*
  * why: perche' con Tab non si vede niente, o "" se va tutto bene.
+ * seen: cosa dire quando in partita Tab ha aperto il riquadro, "" se non e' successo.
  * state: "off", "opening", "on" (la finestra si e' collegata) oppure "error".
  * Dopo un errore non riprova da solo: si riaccende dalla pagina.
  */
@@ -55,13 +58,17 @@ export function overlay({ can = process.platform === "win32", launch = windows, 
   let state = "off";
   let text = "";
   let why = "";
+  let seen = "";
   let trial = null;
   const write = (line) => { for (const f of feeds) f.write(line + "\n"); };
   // La finestra scrive "!" e una parola quando si preme Tab. Il resto e' un errore.
   function hear(line) {
     if (!line.startsWith("!")) return line;
-    const next = WHY[line.slice(1)] || "";
-    if (next !== why) { why = next; log(why || "Il riquadro in gioco si vede."); }
+    const [word, ...kind] = line.slice(1).split(" ");
+    const front = kind.join(" ").replace(/[^\w .:#-]/g, "").slice(0, 40);
+    const next = (WHY[word] || "") + (word === "altro" && front ? ` C'era: ${front}.` : "");
+    const open = word === "vista" ? SEEN : "";
+    if (next !== why || open !== seen) { why = next; seen = open; log(why || seen); }
     return "";
   }
   function stop() {
@@ -69,7 +76,7 @@ export function overlay({ can = process.platform === "win32", launch = windows, 
     child = null;
     state = "off";
     text = "";
-    why = "";
+    why = seen = "";
     clearTimeout(trial);
     trial = null;
     for (const f of feeds) f.end();
@@ -83,7 +90,7 @@ export function overlay({ can = process.platform === "win32", launch = windows, 
     let rest = "";
     child = mine;
     state = "opening";
-    why = "";
+    why = seen = "";
     const gone = (why) => {
       if (child !== mine) return;
       child = null;
@@ -102,6 +109,7 @@ export function overlay({ can = process.platform === "win32", launch = windows, 
     can, start, stop,
     get state() { return state; },
     get why() { return why; },
+    get seen() { return seen; },
     // Quattro secondi sullo schermo, senza gioco e senza Tab. Poi torna com'era.
     test() {
       if (state !== "on") return;

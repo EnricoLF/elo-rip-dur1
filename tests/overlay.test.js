@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const fs = require("node:fs");
 const http = require("node:http");
+const os = require("node:os");
 const path = require("node:path");
 const { CHAMPIONS } = require("../js/champions.js");
 const B = require("../js/builds.js");
@@ -124,12 +125,12 @@ const call = (url, { method = "GET", headers = {}, body } = {}) => new Promise((
 });
 const until = async (check) => { for (let i = 0; i < 100; i++) { if (check()) return; await new Promise((r) => setTimeout(r, 20)); } assert.fail("tempo scaduto"); };
 // Al posto di PowerShell: un processo finto, che si puo' far morire.
-function stage(serve, overlay) {
+function stage(serve, overlay, full) {
   const born = [];
   const log = [];
   const launch = (port) => { const p = Object.assign(new EventEmitter(), { port, stdout: Object.assign(new EventEmitter(), { setEncoding() { return this; } }), killed: false, kill() { this.killed = true; this.emit("exit"); } }); born.push(p); return p; };
   const over = overlay({ can: true, launch, log: (t) => log.push(t) });
-  return serve({ port: 4420, over }).then((page) => {
+  return serve({ port: 4420, over, full }).then((page) => {
     const origin = page.url.slice(0, -1);
     const post = (body, headers = {}) => call(page.url + "overlay", { method: "POST", headers: { origin, "content-type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
     // La finestra: legge le righe man mano che arrivano.
@@ -157,7 +158,7 @@ test("la finestra si apre su richiesta, riceve gli aggiornamenti e si chiude", a
   const { serve, overlay } = await load();
   const s = await stage(serve, overlay);
   try {
-    assert.equal((await call(s.page.url + "overlay")).body, '{"can":true,"state":"off","why":""}');
+    assert.equal((await call(s.page.url + "overlay")).body, '{"can":true,"state":"off","seen":"","why":""}');
     const early = s.open();
     await until(() => early.status);
     assert.equal(early.status, 404);
@@ -219,7 +220,8 @@ test("se Windows blocca la finestra lo si dice, e si puo' riprovare", async () =
 test("se con Tab non si vede niente, l'app dice perche'", async () => {
   const { serve, overlay } = await load();
   const s = await stage(serve, overlay);
-  const why = async () => JSON.parse((await call(s.page.url + "overlay")).body).why;
+  const read = async () => JSON.parse((await call(s.page.url + "overlay")).body);
+  const why = async () => (await read()).why;
   try {
     await s.post({ on: true });
     const w = s.open();
@@ -231,20 +233,57 @@ test("se con Tab non si vede niente, l'app dice perche'", async () => {
     out("rmo\r\n");
     assert.match(await why(), /schermo intero.*Senza bordi/);
     assert.equal(s.log.length, 1);
-    out("!altro\r\n!vuoto\r\n");
-    assert.match(await why(), /ancora niente/);
+    out("!altro Chrome_WidgetWin_1\u0007<b>\r\n");
+    assert.match(await why(), /non c'era la finestra della partita\. C'era: Chrome_WidgetWin_1b\.$/);
+    out("!altro\r\n");
+    assert.match(await why(), /della partita\.$/);
+    out("!vuoto\r\n");
+    assert.match(await why(), /non ho consigli.*pagina aperta/);
     out("!tasto\r\n");
     assert.match(await why(), /amministratore/);
     out("!vista\r\n");
+    // La finestra si e' aperta: se il gioco la copriva, la pagina lo fa capire.
     assert.equal(await why(), "");
-    assert.equal(s.log.at(-1), "Il riquadro in gioco si vede.");
+    assert.match((await read()).seen, /ho aperto il riquadro.*Senza bordi/);
+    assert.equal(s.log.at(-1), (await read()).seen);
     // Queste parole non finiscono nel motivo di una chiusura.
     out("!schermo\r\nerrore vero");
     s.born[0].emit("exit");
     assert.equal(s.log.at(-1), "Il riquadro in gioco si è chiuso: errore vero");
     await s.post({ on: true });
     assert.equal(await why(), "", "riacceso, si riparte da capo");
+    assert.equal((await read()).seen, "");
   } finally { s.page.close(); }
+});
+
+test("lo schermo intero si legge dalle impostazioni del gioco, prima di giocare", async () => {
+  const { serve, overlay, fullScreen } = await load();
+  const lol = fs.mkdtempSync(path.join(os.tmpdir(), "lol-"));
+  const cfg = path.join(lol, "Config", "game.cfg");
+  const files = [path.join(lol, "altrove", "lockfile"), path.join(lol, "lockfile")];
+  const set = (n) => fs.writeFileSync(cfg, `[General]\r\nHeight=1080\r\nWindowMode=${n}\r\nWidth=1920\r\n`);
+  let s;
+  try {
+    assert.equal(await fullScreen(files), false, "senza file non si dice niente");
+    fs.mkdirSync(path.dirname(cfg));
+    for (const [n, full] of [[0, true], [1, false], [2, false]]) { set(n); assert.equal(await fullScreen(files), full, `WindowMode=${n}`); }
+    fs.writeFileSync(cfg, "[General]\n; WindowMode=0\nOldWindowMode=0\n");
+    assert.equal(await fullScreen(files), false);
+    s = await stage(serve, overlay, () => fullScreen(files));
+    const read = async () => JSON.parse((await call(s.page.url + "overlay")).body);
+    set(0);
+    assert.match((await read()).why, /Schermo intero.*Senza bordi/);
+    // Cambiata l'impostazione, l'avviso va via senza riaprire niente.
+    set(2);
+    assert.equal((await read()).why, "");
+    // Vale di piu' quello che si e' visto davvero premendo Tab.
+    set(0);
+    await s.post({ on: true });
+    s.born[0].stdout.emit("data", "!altro Notepad\r\n");
+    assert.match((await read()).why, /Notepad/);
+    s.born[0].stdout.emit("data", "!vista\r\n");
+    assert.equal((await read()).why, "");
+  } finally { s?.page.close(); fs.rmSync(lol, { recursive: true, force: true }); }
 });
 
 test("il riquadro si prova senza partita, e poi torna quello di prima", async (t) => {

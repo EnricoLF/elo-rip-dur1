@@ -12,7 +12,7 @@ import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
-import { extname, join, normalize, sep } from "node:path";
+import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { overlay } from "./overlay.mjs";
 
@@ -39,6 +39,18 @@ export function parseLockfile(text) {
   const [name, , port, password, protocol] = String(text).trim().split(":");
   return name && +port && password ? { port: +port, password, protocol: protocol || "https" } : null;
 }
+
+/*
+ * Il gioco scrive le sue impostazioni in Config/game.cfg, accanto al lockfile.
+ * WindowMode=0 e' lo schermo intero, che copre il riquadro. Si legge e basta.
+ */
+export async function fullScreen(lockfiles) {
+  for (const file of lockfiles) {
+    try { return /^\s*WindowMode\s*=\s*0\s*$/m.test(await readFile(join(dirname(file), "Config", "game.cfg"), "utf8")); } catch { /* non e' qui */ }
+  }
+  return false;
+}
+const FULL = "Nelle impostazioni del gioco risulta Schermo intero, che copre il riquadro. In partita premi Esc, poi Video, e scegli Senza bordi.";
 
 /* ---------- letture locali ---------- */
 
@@ -178,13 +190,15 @@ async function posted(req, max = 20000) {
   return JSON.parse(text);
 }
 
-export function serve({ port, tries = 10, over = overlay() }) {
+export function serve({ port, tries = 10, over = overlay(), full = async () => false }) {
   const pages = new Set();
   // Il bot Discord (bot/bot.mjs): si collega da questo stesso PC e legge le frasi.
   const bots = new Set();
   let phrase = { text: "", at: 0 };
   const tell = () => { for (const p of pages) p.write(`event: bot\ndata: ${bots.size ? 1 : 0}\n\n`); };
   let state = JSON.stringify({ client: false, phase: "None", select: null, game: null });
+  // Quello che si e' visto premendo Tab vale piu' di quello che dicono le impostazioni.
+  const glass = async () => JSON.stringify({ can: over.can, state: over.state, seen: over.seen, why: over.why || (over.can && !over.seen && await full() ? FULL : "") });
   const server = http.createServer(async (req, res) => {
     // Solo questo PC, chiamato per nome: un sito esterno non puo' fingersi noi.
     const { port: mine } = server.address();
@@ -211,14 +225,14 @@ export function serve({ port, tries = 10, over = overlay() }) {
         if (ask.blocks) over.show(ask.blocks, ask.tags);
         if (ask.test === true) over.test();
       } catch { res.writeHead(400).end(); return; }
-      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ can: over.can, state: over.state, why: over.why }));
+      res.writeHead(200, { "content-type": "application/json" }).end(await glass());
       return;
     }
     if (req.method !== "GET") { res.writeHead(405).end(); return; }
     let path;
     try { path = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { res.writeHead(400).end(); return; }
     if (path === "/live/hello") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end('{"app":"elo-rip-dur1"}'); return; }
-    if (path === "/overlay") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ can: over.can, state: over.state, why: over.why })); return; }
+    if (path === "/overlay") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(await glass()); return; }
     if (path === "/overlay/feed") { over.feed(res); return; }
     if (path === "/say/feed") {
       // Il bot non e' un sito: un browser aggiunge sempre una di queste due righe.
@@ -266,7 +280,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : ""; };
   const log = (text) => console.log(`${new Date().toLocaleTimeString("it-IT")}  ${text}`);
   const lockfiles = await lockfilePaths({ lol: arg("--lol") || process.env.LOL_PATH || "" });
-  const page = await serve({ port: +arg("--porta") || 4321, over: overlay({ log }) });
+  const page = await serve({ port: +arg("--porta") || 4321, over: overlay({ log }), full: () => fullScreen(lockfiles) });
   console.log(`\n  Elo Rip Dur1 è aperto su ${page.url}\n  Lascia questa finestra aperta mentre giocate. Per chiudere: Ctrl+C.\n`);
   log("Aspetto il client di League of Legends.");
   watch({ lockfiles, log, onChange: page.push });
