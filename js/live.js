@@ -13,6 +13,7 @@
   const EYE = window.EloSight;
   const L = window.EloBoard;
   const OVER = window.EloOverlay;
+  const ALIGN = window.EloAlign;
   const likes = window.EloAdvisor.likes(window.EloStats);
 
   let linked = false;
@@ -151,7 +152,7 @@
         g.result ? "" : jungle ? tracker(jungle) : g.rift && EYE?.can && linked && !demo ? el("div", { className: "tracker" }, el("h3", { textContent: "Minimappa" }), EYE.panel) : "",
         draft ? el("p", { className: "fine", textContent: `La draft dava ${Math.round(draft.p * 100)}%. Danni fisici: voi ${Math.round(us.phys * 100)}%, loro ${Math.round(them.phys * 100)}%.` }) : "")));
     if (!g.result && first) speak(first);
-    if (!demo) inGame(OVER.blocks({ g, tips, trip, jungler: jungle && { name: jungle.p.name, text: whereabouts(jungle), seen: !!jungle.spot?.eye && !!EYE.now() } }), OVER.board(g));
+    if (!demo) inGame(OVER.blocks({ g, tips, trip, jungler: jungle && { name: jungle.p.name, text: nearby(jungle), seen: !!jungle.spot?.eye && !!EYE.now() } }), OVER.tags(OVER.board(g), ALIGN.fit()));
   }
 
   // Il prossimo acquisto di ognuno. Per chi guarda, anche cosa ci sta con l'oro che ha.
@@ -196,6 +197,14 @@
       : !spot ? "Non ancora visto."
       : spot.eye ? (EYE.now() ? `Visibile adesso: ${spot.say}.` : `Visto ${ago < 60 ? `${Math.round(ago)} secondi` : K.mmss(ago)} fa: ${spot.say}.`)
       : `Visto in ${place} ${ago < 60 ? `${Math.round(ago)} secondi` : K.mmss(ago)} fa, ${spot.how}.`;
+  }
+
+  // Lo stesso, in poche parole per il riquadro in gioco. Se non si sa, niente.
+  function nearby({ p, spot, ago, place }) {
+    if (p.dead) return `a terra per ${Math.round(p.back)} s`;
+    if (!spot) return "";
+    if (spot.eye && EYE.now()) return `adesso ${spot.say}`;
+    return `${spot.eye ? spot.say : place}, ${ago < 60 ? `${Math.round(ago)} s` : K.mmss(ago)} fa`;
   }
 
   // Dove si e' visto il loro jungler, e tre bottoni per segnarlo al volo.
@@ -311,6 +320,7 @@
     } catch { /* programma chiuso: se ne accorge gia' il collegamento */ }
     if (glass.state === "error") wanted = false;
     $("overlay").hidden = !glass.can;
+    $("align").hidden = !glass.can || !wanted;
     $("overlay").setAttribute("aria-pressed", wanted);
     $("overlay").textContent = wanted ? "In gioco con Tab: acceso" : "Mostra in gioco con Tab";
     const note = wanted || glass.state === "error" ? NOTE[glass.state] || "" : "";
@@ -324,13 +334,14 @@
     try { localStorage.setItem(KEEP, on ? "1" : ""); } catch { /* vale per questa volta */ }
     ask({ on }).then(() => { if (state?.game) render(); });
   }
-  function inGame(blocks, board = null) {
-    const text = JSON.stringify([blocks, board]);
+  function inGame(blocks, tags = []) {
+    const text = JSON.stringify([blocks, tags]);
     if (!wanted || text === shown) return;
     shown = text;
-    ask({ blocks, board });
+    ask({ blocks, tags });
   }
   $("overlay").onclick = () => wantOverlay(!wanted);
+  $("align").onclick = () => ALIGN.open(() => { if (state?.game) render(); });
 
   /* ---------- pannello ---------- */
 

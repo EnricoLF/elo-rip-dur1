@@ -6,10 +6,10 @@
  *
  * Quello che mostra arriva da companion/server.mjs, su questo PC: una situazione
  * per riga, con i blocchi separati da 0x1E e, in ogni blocco, tono, titolo e
- * righe separati da 0x1F. Davanti a un testo puo' esserci il numero della sua
- * icona, chiuso da 0x1D. Il blocco "board" e' l'oro sul tabellone. Riga vuota:
- * niente da mostrare. Se il programma si chiude, il collegamento cade e si chiude
- * anche il riquadro.
+ * righe separati da 0x1F. Davanti a un testo possono esserci i numeri delle sue
+ * icone, chiusi da 0x1D. Il blocco "tags" sono le etichette sul tabellone. Riga
+ * vuota: niente da mostrare. Se il programma si chiude, il collegamento cade e si
+ * chiude anche il riquadro.
  *
  * Scritto in C# 5, quello che ogni Windows 10 e 11 sa gia' compilare.
  */
@@ -17,6 +17,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -48,7 +49,7 @@ public class EloOverlay : Form
     class Mark { public RectangleF Box; public string Text; public int Face = -1; public Color Ink; public float Size; }
 
     List<Block> blocks = new List<Block>();
-    string[] board;
+    string[] labels = new string[0];
     List<Mark> tags = new List<Mark>();
     Rectangle panel;
     bool shown, stale;
@@ -93,7 +94,7 @@ public class EloOverlay : Form
     void Look()
     {
         IntPtr game = IntPtr.Zero;
-        if ((blocks.Count > 0 || board != null) && Down(VK_TAB) && !Down(VK_ALT))
+        if ((blocks.Count > 0 || labels.Length > 0) && Down(VK_TAB) && !Down(VK_ALT))
         {
             IntPtr front = GetForegroundWindow();
             StringBuilder name = new StringBuilder(128);
@@ -129,41 +130,31 @@ public class EloOverlay : Form
         Invalidate();
     }
 
-    static Color Sign(string n)
-    {
-        if (n.StartsWith("+")) return Color.FromArgb(130, 230, 170);
-        if (n.StartsWith("-")) return Color.FromArgb(255, 150, 140);
-        return Color.FromArgb(190, 190, 180);
-    }
+    // Oro, verde, rosso, grigio.
+    static readonly Color[] INKS = { Color.FromArgb(240, 215, 140), Color.FromArgb(130, 230, 170), Color.FromArgb(255, 150, 140), Color.FromArgb(190, 190, 180) };
 
-    // Misure prese da un tabellone vero a 1920x1080: centrato, righe ogni 76 punti.
-    // Tutto cresce con l'altezza dello schermo.
+    // Dove vanno le etichette lo decide js/overlay.js, per uno schermo alto 1080 e con
+    // x contato dal centro. Qui si portano solo alla grandezza vera.
     List<Mark> Tags(int wide)
     {
         List<Mark> all = new List<Mark>();
-        if (board == null) return all;
-        float mid = wide / 2f;
-        Color gold = Color.FromArgb(240, 215, 140);
-        Put(all, mid, -562, 248, 116, 24, board[0] + " oro", gold, 18, -1);
-        Put(all, mid, 446, 248, 116, 24, board[1] + " oro", gold, 18, -1);
-        Put(all, mid, -562, 273, 116, 22, board[2], Sign(board[2]), 17, -1);
-        for (int i = 3; i < board.Length && i < 8; i++)
+        foreach (string s in labels)
         {
-            string[] f = board[i].Split('\x1d');
-            if (f.Length < 5) continue;
-            float y = 312 + (i - 3) * 76;
-            if (f[1] != "") Put(all, mid, -136, y, 74, 20, f[1], gold, 15, Number(f[0]));
-            if (f[2] != "") Put(all, mid, -58, y, 64, 20, f[2], Sign(f[2]), 16, -1);
-            if (f[3] != "") Put(all, mid, 455, y, 74, 20, f[3], gold, 15, Number(f[4]));
+            int cut = s.IndexOf('\x1d');
+            string[] f = cut < 0 ? new string[0] : s.Substring(0, cut).Split(',');
+            if (f.Length < 7) continue;
+            int[] n = new int[7];
+            for (int i = 0; i < 7; i++) if (!int.TryParse(f[i], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out n[i])) n[i] = -1;
+            Mark t = new Mark();
+            t.Box = new RectangleF((int)(wide / 2f + n[0] * unit), (int)(n[1] * unit), (int)(n[2] * unit), (int)(n[3] * unit));
+            if (t.Box.Width < 1 || t.Box.Height < 1 || n[4] < 1) continue;
+            t.Size = n[4];
+            t.Ink = INKS[n[5] >= 0 && n[5] < INKS.Length ? n[5] : 0];
+            t.Face = n[6];
+            t.Text = s.Substring(cut + 1);
+            all.Add(t);
         }
         return all;
-    }
-    void Put(List<Mark> all, float mid, float x, float y, float w, float h, string text, Color ink, float size, int face)
-    {
-        Mark t = new Mark();
-        t.Box = new RectangleF((int)(mid + x * unit), (int)(y * unit), (int)(w * unit), (int)(h * unit));
-        t.Text = text; t.Ink = ink; t.Size = size; t.Face = face;
-        all.Add(t);
     }
     static int Number(string s) { int n; return int.TryParse(s, out n) ? n : -1; }
 
@@ -189,16 +180,16 @@ public class EloOverlay : Form
     {
         float pad = 16 * unit, y = pad, room = w - pad * 2;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-        using (Font head = new Font("Segoe UI", 19 * unit, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (Font head = new Font("Segoe UI", 18 * unit, FontStyle.Bold, GraphicsUnit.Pixel))
         using (Font body = new Font("Segoe UI", 16 * unit, FontStyle.Regular, GraphicsUnit.Pixel))
         using (SolidBrush text = new SolidBrush(Color.FromArgb(240, 230, 210)))
         {
             for (int i = 0; i < blocks.Count; i++)
             {
                 Block b = blocks[i];
-                if (i > 0) y += 13 * unit;
-                using (SolidBrush ink = new SolidBrush(Ink(b.Tone))) y += Write(g, b.Title, head, ink, pad, y, room, 34 * unit, paint);
-                foreach (string line in b.Lines) y += 3 * unit + Write(g, line, body, text, pad, y + 3 * unit, room, 24 * unit, paint);
+                if (i > 0) y += 11 * unit;
+                using (SolidBrush ink = new SolidBrush(Ink(b.Tone))) y += Write(g, b.Title, head, ink, pad, y, room, 30 * unit, paint);
+                foreach (string line in b.Lines) y += 3 * unit + Write(g, line, body, text, pad, y + 3 * unit, room, 26 * unit, paint);
             }
         }
         return (int)Math.Ceiling(y + pad);
@@ -209,15 +200,16 @@ public class EloOverlay : Form
         float tall = 0;
         if (cut >= 0)
         {
-            int i = Number(s.Substring(0, cut));
-            s = s.Substring(cut + 1);
-            if (items != null && i >= 0)
+            foreach (string n in s.Substring(0, cut).Split(','))
             {
+                int i = Number(n);
+                if (items == null || i < 0) continue;
                 if (paint) Stamp(g, items, i, x, y, icon);
                 tall = icon;
-                x += icon + 7 * unit;
-                room -= icon + 7 * unit;
+                x += icon + 5 * unit;
+                room -= icon + 5 * unit;
             }
+            s = s.Substring(cut + 1);
         }
         SizeF size = g.MeasureString(s, f, (int)room);
         float high = Math.Max(tall, size.Height);
@@ -259,15 +251,15 @@ public class EloOverlay : Form
     void Take(string line)
     {
         List<Block> next = new List<Block>();
-        board = null;
+        labels = new string[0];
         foreach (string part in line.Split('\x1e'))
         {
             string[] f = part.Split('\x1f');
             if (f.Length < 2) continue;
-            if (f[0] == "board" && f.Length >= 4)
+            if (f[0] == "tags")
             {
-                board = new string[f.Length - 1];
-                Array.Copy(f, 1, board, 0, board.Length);
+                labels = new string[f.Length - 1];
+                Array.Copy(f, 1, labels, 0, labels.Length);
                 continue;
             }
             Block b = new Block();

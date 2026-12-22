@@ -6,6 +6,7 @@ const K = require("../js/coach.js");
 const Demo = require("../js/demo.js");
 const O = require("../js/odds.js");
 const L = require("../js/board.js");
+const SHOP = require("../js/shop.js");
 
 const champs = new Map(CHAMPIONS.map((c) => [c.id, c]));
 const team = (...ids) => ids.map((id, i) => ({ role: C.ROLES[i], id, name: id }));
@@ -189,4 +190,28 @@ test("dati assenti o a meta' non rompono niente", () => {
   assert.equal(g.me, null);
   assert.ok(tips.length);
   assert.deepEqual(g.them.players.map((p) => p.role), C.ROLES);
+});
+
+test("ogni consiglio sta anche in una frase breve, per il riquadro in gioco", () => {
+  const seen = new Set();
+  const check = (g, p, extra) => {
+    for (const t of K.advise(g, A, B, p, extra).tips) {
+      seen.add(t.id.split("-")[0]);
+      assert.ok(t.brief && t.brief.length <= 66, `${t.id}: ${t.brief}`);
+      assert.doesNotMatch(t.brief, /undefined|null|NaN|Infinity|  /, t.id);
+    }
+  };
+  const ev = (EventName, KillerName, EventTime, more) => ({ EventName, KillerName, EventTime, ...more });
+  for (const f of frames().slice(0, 4)) for (const time of [130, 240, 400, 700, 1000, 1300, 1600, 2100]) for (const down of [[], [0, 1], [5, 6], [6]]) for (const p of [0.2, 0.5, 0.8]) for (const list of [[], [ev("BaronKill", "us-jungle", time - 60)], [ev("BaronKill", "them-jungle", time - 60)], [ev("ChampionKill", "them-jungle", time - 20, { VictimName: "us-top", Assisters: [] })]]) {
+    const raw = structuredClone(f);
+    raw.gameData.gameTime = time;
+    raw.events.Events = list;
+    raw.allPlayers.forEach((x, i) => Object.assign(x, { isDead: down.includes(i), respawnTimer: down.includes(i) ? 24.4 : 0 }));
+    const g = K.read(raw, champs);
+    if (time === 1000) g.them.inhibs = 1;
+    if (time === 1300) g.us.inhibs = 1;
+    const trip = g.me ? SHOP.trip({ ...g.me, minute: time / 60, foes: [] }) : null;
+    check(g, p, { trip, jungle: K.hunt(g) });
+  }
+  assert.ok(seen.size >= 14, [...seen].join());
 });

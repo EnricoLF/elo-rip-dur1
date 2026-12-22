@@ -22,32 +22,47 @@ const tripOf = (g, more) => SHOP.trip({ ...g.me, minute: g.time / 60, foes: [], 
 
 /* ---------- cosa si legge ---------- */
 
-test("il riquadro dice due consigli, l'acquisto con le icone e il jungler", () => {
+test("il riquadro dice una frase per consiglio, poi l'acquisto con le icone e il jungler", () => {
   const g = read(1);
   const tips = [
-    { id: "down-2", title: "Sono in due a terra", options: ["Torre in mid.", "Drago: è vivo adesso.", "c", "d"] },
-    { id: "buy-3006", title: "Puoi finire Gambali", options: ["x"] },
-    { id: "dragon", title: "Drago tra 60 secondi", options: ["Spingete mid.", "altro"] },
-    { id: "farm-X", title: "di troppo", options: ["y"] },
+    { id: "down-2", title: "Sono in due a terra", options: ["Torre in mid.", "b", "c"], brief: "2 a terra per 18 s: drago o torre" },
+    { id: "buy-3006", title: "Puoi finire Gambali", options: ["x"], brief: "Puoi finire Gambali" },
+    { id: "dragon", title: "Drago tra 60 secondi", options: ["Spingete mid.", "altro"], brief: "Drago tra 60 s: spingete mid e bot" },
+    { id: "farm-X", title: "di troppo", options: ["y"], brief: "di troppo" },
   ];
   const trip = tripOf(g, { gold: 1000, items: [1055, 3006] });
-  const out = O.blocks({ g, tips, trip, jungler: { name: "Lee Sin", text: "Visto in top.", seen: true } });
-  assert.deepEqual(out[0], { tone: "first", title: "Sono in due a terra", lines: ["Torre in mid.", "Drago: è vivo adesso.", "c"] });
-  assert.deepEqual(out[1], { tone: "", title: "Drago tra 60 secondi", lines: ["Spingete mid."] });
+  const out = O.blocks({ g, tips, trip, jungler: { name: "Lee Sin", text: "top, 12 s fa", seen: true } });
+  assert.deepEqual(out[0], { tone: "first", title: "2 a terra per 18 s: drago o torre", lines: [] });
+  assert.deepEqual(out[1], { tone: "", title: "Drago tra 60 s: spingete mid e bot", lines: [] });
   // Ogni oggetto ha la sua icona: il posto nel foglio, nell'ordine di builds.js.
   const shelf = Object.keys(B.items);
-  assert.equal(out[2].title.text, `Prossimo: ${trip.goal.name}`);
-  assert.equal(shelf[out[2].title.icon], String(trip.goal.id));
-  assert.match(out[2].lines[0], /^Ti mancano [\d.]+ di oro dopo questa spesa:$/);
-  assert.deepEqual(trip.buy.map((id, i) => shelf[out[2].lines[i + 1].icon] === String(id)), trip.buy.map(() => true));
-  assert.deepEqual(out[3], { tone: "alert", title: "Jungler: Lee Sin", lines: ["Visto in top."] });
+  assert.match(out[2].title.text, new RegExp(`^${trip.goal.name}: mancano [\\d.]+$`));
+  assert.deepEqual(out[2].title.icons.map((n) => shelf[n]), [String(trip.goal.id)]);
+  assert.match(out[2].lines[0].text, /^Ora: /);
+  assert.deepEqual(out[2].lines[0].icons.map((n) => shelf[n]), trip.buy.map(String));
+  assert.deepEqual(out[3], { tone: "alert", title: "Lee Sin: top, 12 s fa", lines: [] });
   assert.equal(out.length, 4);
-  // Se il jungler e' gia' il primo consiglio, non si ripete sotto.
+  // Se il jungler e' gia' il primo consiglio non si ripete, e se non si sa dov'e' si tace.
   const once = O.blocks({ g, tips: [{ id: "jg-300", title: "Lee Sin visto in top", options: ["z"] }], jungler: { name: "Lee Sin", text: "t" } });
-  assert.equal(once.filter((b) => /Lee Sin/.test(b.title)).length, 1);
-  // Il recall c'e' anche quando sarebbe il terzo consiglio; la spesa sta gia' nel suo blocco.
-  const back = O.blocks({ g, tips: [tips[0], tips[2], { id: "back-push-1", title: "Recall", options: ["Pusha.", "Spesa: Piccone.", "Se invece."] }] });
-  assert.deepEqual(back[1], { tone: "", title: "Recall", lines: ["Pusha.", "Se invece."] });
+  assert.deepEqual(once.map((b) => b.title), ["Lee Sin visto in top"]);
+  assert.deepEqual(O.blocks({ g, jungler: { name: "Lee Sin", text: "" } }), []);
+  // Il recall c'e' anche quando sarebbe il terzo consiglio.
+  const back = O.blocks({ g, tips: [tips[0], tips[2], { id: "back-push-1", title: "Recall", options: [], brief: "Recall: pusha forte prima" }] });
+  assert.equal(back[1].title, "Recall: pusha forte prima");
+});
+
+test("tutto il riquadro si legge in un attimo: al massimo nove righe", () => {
+  // Quante righe prende un testo largo quanto il riquadro, in caratteri e con larghezza 34.
+  const rows = (v) => Math.ceil(((v.text ?? v).length + 4 * (v.icons?.length || 0)) / 34);
+  for (const [i] of frames.entries()) {
+    const g = read(i);
+    for (const gold of [300, 1400, 3600]) {
+      const trip = tripOf(g, { gold, soon: 90 });
+      const { tips } = K.advise({ ...g, me: { ...g.me, gold } }, C.analyze(US, champs), C.analyze(THEM, champs), 0.5, { trip, jungle: K.hunt(g) });
+      const out = O.blocks({ g, tips, trip, jungler: { name: "Lee Sin", text: "fiume, lato top, 12 s fa" } });
+      assert.ok(out.reduce((n, b) => n + rows(b.title) + b.lines.reduce((m, l) => m + rows(l), 0), 0) <= 9, JSON.stringify(out));
+    }
+  }
 });
 
 test("a partita finita, o senza partita, il riquadro resta vuoto", () => {
@@ -77,11 +92,27 @@ test("l'oro sul tabellone segue le righe del gioco, non i ruoli", () => {
   // In personalizzata chi gioca mid puo' stare nella prima riga, davanti a un top.
   const at = raw.allPlayers.findIndex((p) => p.riotIdGameName === "us-mid");
   raw.allPlayers.unshift(...raw.allPlayers.splice(at, 1));
-  assert.deepEqual(flat(O.board(g())), ["2.900 +2.900 0", "0 pari 0", "0 -1.100 1.100", "0 pari 0", "0 -400 400"]);
-  assert.deepEqual(O.blocks({ g: g() }), [{ tone: "", title: "Oro contro Ahri: +1.800", lines: [] }]);
-  // Uno solo di qua: la riga resta, senza differenza.
+  // La differenza resta con chi si affronta davvero, e si dice chi e'.
+  assert.deepEqual(flat(O.board(g())), ["2.900 +1.800 0", "0 pari 0", "0 pari 1.100", "0 pari 0", "0 -400 400"]);
+  assert.deepEqual(O.board(g()).rows.map((r) => r.foe), ["Ahri", "Darius", "LeeSin", null, null]);
+  // Uno solo di qua: le altre righe restano senza differenza.
   raw.allPlayers = raw.allPlayers.filter((p) => p.team === "CHAOS" || p.riotIdGameName === "us-mid");
-  assert.deepEqual(flat(O.board(g())).slice(0, 2), ["2.900 +2.900 0", "  0"]);
+  assert.deepEqual(flat(O.board(g())).slice(0, 2), ["2.900 +1.800 0", "  0"]);
+});
+
+test("i numeri si spostano e si ingrandiscono come ha scelto chi gioca", () => {
+  const b = O.board(read(1));
+  const base = O.tags(b);
+  assert.equal(base.length, 18);
+  assert.deepEqual(O.tags(null), []);
+  // Misure del tabellone vero a 1920x1080: righe ogni 76 punti, centro a x = 0.
+  const leads = base.filter((t) => t.x === -58 || t.x === -61);
+  assert.deepEqual(leads.map((t) => t.y), [312, 388, 464, 540, 616]);
+  const moved = O.tags(b, { x: 30, y: -12, k: 1 });
+  assert.deepEqual(moved.map((t, i) => [t.x - base[i].x, t.y - base[i].y, t.w, t.size]), base.map((t) => [30, -12, t.w, t.size]));
+  // Piu' grande: si allarga dal centro e dal bordo alto del tabellone.
+  const big = O.tags(b, { x: 0, y: 0, k: 1.5 });
+  assert.deepEqual([big[0].x, big[0].y, big[0].w, big[0].size], [-843, 254, 174, 27]);
 });
 
 /* ---------- dal programma alla finestra ---------- */
@@ -112,11 +143,13 @@ test("il testo per la finestra sta in una riga, senza caratteri che la rompano",
   assert.equal(encode([{ tone: "first", title: "Drago\u001e è\nvivo", lines: ["a\u001fb", "", "c"] }, { title: "" }, null, { title: "Due" }]), "first\u001fDrago è vivo\u001fa b\u001fc\u001e\u001fDue");
   assert.equal(encode("no"), "");
   // Icone e oro sul tabellone.
-  assert.equal(encode([{ title: { icon: 12, text: "Compra" }, lines: [{ icon: null, text: "a" }, { icon: -1, text: "b" }, { icon: "1\u001e", text: "c" }, { icon: 3 }] }]), "\u001f12\u001dCompra\u001fa\u001fb\u001fc");
-  const board = { us: "2.900", them: "1.500", lead: "+1.400", rows: [{ us: { icon: 5, text: "2.900" }, lead: "+1.800", them: { icon: 7, text: "1.100" } }, { us: null, lead: "", them: { text: "0" } }] };
-  assert.equal(encode([], board), "board\u001f2.900\u001f1.500\u001f+1.400\u001f5\u001d2.900\u001d+1.800\u001d1.100\u001d7\u001f\u001d\u001d\u001d0\u001d");
-  // Un blocco non puo' spacciarsi per il tabellone.
-  assert.equal(encode([{ tone: "board", title: "x" }], { rows: "no" }), "\u001fx");
+  assert.equal(encode([{ title: { icons: [12], text: "Compra" }, lines: [{ icons: [], text: "a" }, { icons: [-1, "3", 4, 5], text: "b" }, { icons: ["1\u001e"], text: "c" }, { icons: [3] }] }]), "\u001f12\u001dCompra\u001fa\u001f4,5\u001db\u001fc");
+  const tag = { x: -58, y: 312, w: 64, h: 20, size: 16, ink: 1, icon: 7, text: "+1.800" };
+  assert.equal(encode([], [tag, { ...tag, icon: null, text: "0" }]), "tags\u001f-58,312,64,20,16,1,7\u001d+1.800\u001f-58,312,64,20,16,1,-1\u001d0");
+  // Numeri storti o enormi: quell'etichetta non parte.
+  assert.equal(encode([], [{ ...tag, x: "1,2" }, { ...tag, w: 99999 }, { ...tag, size: 0 }, { ...tag, y: 1.5 }, null, { ...tag, text: "" }]), "");
+  // Un blocco non puo' spacciarsi per le etichette.
+  assert.equal(encode([{ tone: "tags", title: "x" }], { length: 3 }), "\u001fx");
   assert.ok(encode(Array(50).fill({ title: "x".repeat(9000), lines: Array(50).fill("y".repeat(9000)) })).length < 11000);
 });
 

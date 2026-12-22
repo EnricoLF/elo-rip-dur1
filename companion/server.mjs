@@ -193,7 +193,7 @@ export function serve({ port, tries = 10, over = overlay() }) {
         const ask = await posted(req);
         if (ask.on === true) over.start(mine);
         else if (ask.on === false) over.stop();
-        if (ask.blocks) over.show(ask.blocks, ask.board);
+        if (ask.blocks) over.show(ask.blocks, ask.tags);
       } catch { res.writeHead(400).end(); return; }
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ can: over.can, state: over.state }));
       return;

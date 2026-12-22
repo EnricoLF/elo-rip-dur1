@@ -56,13 +56,13 @@ Su Mac, o se Node.js c'è già: `npm run live`. Se il gioco è in una cartella i
 
 ### Sopra il gioco, con Tab
 
-Il bottone **Mostra in gioco con Tab** apre un riquadro sopra il gioco. Si vede solo mentre tieni premuto Tab. A sinistra del tabellone ci sono i due consigli più importanti, cosa comprare con le icone degli oggetti e il jungler nemico. Sul tabellone c'è l'oro speso in oggetti: quello di ogni giocatore, la differenza tra i due di ogni riga e il totale delle squadre in alto. La scelta resta salvata: dalla partita dopo parte da solo.
+Il bottone **Mostra in gioco con Tab** apre un riquadro sopra il gioco. Si vede solo mentre tieni premuto Tab. A sinistra del tabellone ci sono i due consigli più importanti, una frase ciascuno, cosa comprare con le icone degli oggetti e il jungler nemico: il testo completo resta nella pagina. Sul tabellone c'è l'oro speso in oggetti: quello di ogni giocatore, la differenza con l'avversario dello stesso ruolo e il totale delle squadre in alto. La scelta resta salvata: dalla partita dopo parte da solo.
 
 - Solo Windows, con l'app aperta da `Avvia.bat`, la pagina aperta e il gioco **a schermo intero senza bordi**.
 - I clic passano attraverso e il gioco non perde mai il fuoco. Con Alt+Tab, o fuori dalla partita, non compare.
 - L'oro è una stima dal prezzo degli oggetti sul tabellone, perché il gioco dice alle app solo l'oro in tasca di chi gioca.
-- Le posizioni sul tabellone sono prese da uno screenshot a 1920×1080 e crescono con l'altezza dello schermo. Se nelle opzioni si cambia la grandezza dell'interfaccia o del tabellone, i numeri possono finire fuori posto.
-- Le righe seguono l'ordine in cui il gioco elenca i giocatori. Accanto a ogni numero c'è la faccia del campione: se non è quella della riga, vale la faccia. Quando davanti non c'è il tuo avversario di corsia, la differenza con lui è scritta a sinistra.
+- Le posizioni sul tabellone sono prese da uno screenshot a 1920×1080 e crescono con l'altezza dello schermo. Se da te cadono fuori posto, **Allinea i numeri** li sposta e li ingrandisce sopra un tuo screenshot, che resta nella pagina. La misura resta salvata.
+- Le righe seguono l'ordine in cui il gioco elenca i giocatori. Accanto a ogni numero c'è la faccia del campione: se non è quella della riga, vale la faccia. Quando in quella riga davanti c'è un altro ruolo, accanto alla differenza c'è la faccia dell'avversario giusto.
 - È una finestra di Windows separata: non entra nel processo del gioco, non ne legge la memoria e non preme tasti. Dei tasti guarda solo Tab e Alt. La compila al momento PowerShell da `companion/Overlay.cs`, senza scaricare niente. Se l'antivirus la blocca, il resto dell'app funziona lo stesso.
 
 **Il rischio.** Riot scrive agli sviluppatori che le [sovrapposizioni basate sulle sue API](https://www.riotgames.com/en/DevRel/vanguard-faq) dovrebbero continuare a funzionare, ma non garantisce niente e non pubblica una lista di app ammesse. Chiede anche di registrare le app come questa sul suo [portale](https://developer.riotgames.com). Una finestra trasparente ai clic sopra il gioco è anche il modo in cui lavorano alcuni programmi vietati: non ci risultano punizioni per riquadri come questo, ma non possiamo escluderle.
@@ -156,7 +156,7 @@ npm run sync
 | `js/serious.js` | La draft della modalità seria |
 | `js/plan.js`, `js/live.js` | Sezioni "Come giocarla" e "Dal vivo" |
 | `js/eye.js`, `js/eye-worker.js`, `js/sight.js` | Lettura della minimappa: riconoscimento, lavoro in disparte, pannello |
-| `js/overlay.js` | Cosa scrivere nel riquadro sopra il gioco |
+| `js/overlay.js`, `js/align.js` | Cosa scrivere nel riquadro sopra il gioco e sul tabellone; come allineare i numeri |
 | `js/demo.js` | La partita finta |
 | `companion/server.mjs`, `Avvia.bat` | Il programma che si collega al client |
 | `companion/overlay.mjs`, `companion/overlay.ps1`, `companion/Overlay.cs` | Il riquadro sopra il gioco, solo per Windows |

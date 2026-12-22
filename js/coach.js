@@ -189,13 +189,14 @@
    * comprende anche lo scontro appena vinto, quindi non si dice; jungle: da hunt();
    * trip: cosa comprerebbe chi guarda tornando adesso, da js/shop.js.
    * Ogni consiglio ha un `id` stabile, cosi' non lampeggia a ogni lettura,
-   * e piu' opzioni tra cui scegliere.
+   * piu' opzioni tra cui scegliere, e un `brief`: tutto in una frase sola, per il
+   * riquadro sopra il gioco (al massimo 66 caratteri, due righe).
    */
   function advise(g, us, them, p, { stake = {}, jungle = null, trip = null } = {}) {
     const min = g.time / 60;
     const state = lead(p);
     const tips = [];
-    const add = (weight, id, title, options) => tips.push({ weight, id, title, options: options.filter(Boolean) });
+    const add = (weight, id, title, options, brief) => tips.push({ weight, id, title, options: options.filter(Boolean), brief });
     const ago = (t) => (t < 0 ? Infinity : g.time - t);
     const alive = g.us.players.length - g.us.dead.length;
     const w = us?.who;
@@ -207,19 +208,21 @@
     const window = gone.length ? Math.round(Math.min(...gone.map((p) => p.back))) : 0;
     const enough = window >= 20;
     if (gone.length >= 2 && alive > g.them.players.length - gone.length) {
+      const take = [enough && (g.them.inhibs || (min > 28 && gone.length >= 4)) && "Nexus", g.next && g.time >= g.next.baron && enough && alive >= 4 && "Barone",
+        g.next && g.time >= g.next.dragon && "drago", "torre"].filter(Boolean).slice(0, 2).join(" o ");
       add(100 + gone.length, `down-${gone.length}`, `${gone.length === 5 ? "Sono tutti" : `Sono in ${COUNT[gone.length]}`} a terra, per circa ${window} secondi`, [
         enough && (g.them.inhibs || (min > 28 && gone.length >= 4)) ? "Nexus, se le vostre ondate sono già avanti." : "",
         g.next && g.time >= g.next.baron && enough && alive >= 4 ? "Barone, se avete vita e Punizione pronta." : "",
         g.next && g.time >= g.next.dragon ? `${g.soul ? "Drago Maggiore" : "Drago"}: è vivo adesso.` : "",
         `${min >= 25 ? "Torre e inibitore" : "Torre"} nella corsia dove l'ondata è già dalla vostra parte.`,
         "Se siete a poca vita: spingete e tornate in base tutti insieme.",
-      ].slice(0, 4));
+      ].slice(0, 4), `${gone.length} a terra per ${window} s: ${take}`);
     }
     if (g.us.dead.length >= 2 && g.us.dead.length > g.them.dead.length) {
       add(92, `short-${g.us.dead.length}`, `Siete in ${COUNT[alive] || alive}: prendete tempo`, [
         "Pulite l'ondata sotto torre e basta.",
         "Se loro vanno su un obiettivo, prendete qualcosa dalla parte opposta della mappa.",
-      ]);
+      ], `Siete in ${COUNT[alive] || alive}: solo ondate, sotto torre`);
     }
 
     // Obiettivi
@@ -228,46 +231,47 @@
       const near = wait <= 75;
       const label = g.soul ? "Drago Maggiore" : "Drago";
       const when = wait > 0 ? `tra ${Math.max(5, Math.round(wait / 5) * 5)} secondi` : "già vivo";
+      const short = `${label} ${when.replace("secondi", "s")}`;
       if (near && !g.soul && g.us.dragons === 3) {
         add(88, "soul-us", `${label} ${when}: è la vostra Anima`, [
           "Arrivate prima di loro, con visione e ultimate pronte.",
           "Usatelo come esca: chi deve fermarvi è costretto a entrare.",
-        ]);
+        ], `${short}, è la vostra Anima: arrivate prima`);
       } else if (near && !g.soul && g.them.dragons === 3) {
         add(90, "soul-them", `${label} ${when}: a loro manca solo questo per l'Anima`, [
           "Contestatelo con tutte le ultimate: è lo scontro da non saltare.",
           "Se non siete pronti, spingete due corsie adesso e costringeteli a dividersi.",
-        ]);
+        ], `${short}, è la loro Anima: contestatelo`);
       } else if (near && wait > -60) {
         add(g.soul ? 86 : 53 + (stake[dragonKey(g.us)] || 9), g.soul ? "elder" : "dragon", `${label} ${when}`, [
           state.step >= 0 ? "Spingete mid e bot, poi occupate la fossa per primi." : "Mettete visione e guardate quanti si presentano prima di decidere.",
           state.step < 0 || min < 14 ? "Se non è il momento, scambiatelo con una torre in top." : "",
           us?.style ? firstSentence(us.style.steps[0]) : "",
-        ]);
+        ], `${short}: ${state.step >= 0 ? "spingete mid e bot, poi fossa" : "prima visione, poi si decide"}`);
       }
       const nash = g.next.baron - g.time;
       if (nash > 0 && nash <= 60) add(66, "baron-soon", `Barone tra ${Math.max(5, Math.round(nash / 5) * 5)} secondi`, [
         "Una ward di controllo nella fossa e le corsie spinte prima che nasca.",
         "Se siete voi in vantaggio, basta minacciarlo: dovranno venire a guardare.",
-      ]);
+      ], `Barone tra ${Math.max(5, Math.round(nash / 5) * 5)} s: ward nella fossa e corsie spinte`);
     }
     if (ago(g.us.baron) < 180) add(84, "nash-us", `Avete il Barone ancora per ${mmss(180 - ago(g.us.baron))}`, [
       "Due corsie spinte insieme: non possono difenderle tutte e due.",
       "Restate vicini alle ondate potenziate, le torri cadono da sole.",
       "Non serve inseguire nessuno finché dura.",
-    ]);
+    ], `Barone vostro per ${mmss(180 - ago(g.us.baron))}: spingete due corsie`);
     if (ago(g.them.baron) < 180) add(84, "nash-them", `Hanno il Barone ancora per ${mmss(180 - ago(g.them.baron))}`, [
       "Difendete dentro le torri e pulite le ondate da lontano.",
       "Una persona per ogni corsia laterale, le altre in mezzo.",
-    ]);
+    ], `Barone loro per ${mmss(180 - ago(g.them.baron))}: difendete sotto torre`);
     if (g.them.inhibs) add(70, "inhib-them", "Il loro inibitore è a terra", [
       "Quella corsia spinge da sola: giocate dalla parte opposta.",
       g.next && g.time > g.next.baron ? "Barone: qualcuno di loro deve restare in base." : "Visione nel loro bosco, poi il secondo inibitore.",
-    ]);
+    ], "Loro inibitore a terra: giocate dalla parte opposta");
     if (g.us.inhibs) add(68, "inhib-us", "Il vostro inibitore è a terra", [
       `Uno solo pulisce i superminion${w?.clearers.length ? `: meglio ${w.clearers[0].name}` : ""}.`,
       "Gli altri restano a portata: non fatevi trovare divisi.",
-    ]);
+    ], "Vostro inibitore a terra: uno pulisce, gli altri vicini");
 
     // Chi sta decidendo la partita
     const hot = (p) => p.k - p.d >= 4 && p.k >= 5;
@@ -280,13 +284,13 @@
         guard ? `Il controllo di ${guard.name} va tenuto per ${threat.name}.` : `I controlli vanno tutti su ${threat.name}.`,
         kind ? `Un oggetto ${kind} subito, per chi si trova davanti.` : "Un oggetto difensivo subito, per chi si trova davanti.",
         "Giocate dove non c'è: non può stare dappertutto.",
-      ]);
+      ], `${threat.name} è ${kda(threat)}: controlli pronti, niente duelli`);
     }
     const star = g.us.players.filter(hot).sort((a, b) => (b.k - b.d) - (a.k - a.d))[0];
     if (star) add(58, `star-${star.id}`, `${star.name} è ${kda(star)}: giocateci attorno`, [
       `Visione e ondate vicino a ${star.name}, e ci si muove in coppia.`,
       "Alzate il ritmo adesso, prima che completino gli oggetti di difesa.",
-    ]);
+    ], `${star.name} è ${kda(star)}: giocateci attorno`);
 
     // Corsia in difficolta'
     const gaps = g.us.players.map((p) => ({ p, foe: g.them.players.find((q) => q.role === p.role) })).filter((x) => x.foe)
@@ -294,7 +298,7 @@
     if (gaps[0]?.gap <= -2 && min < 28) add(48, `gap-${gaps[0].p.id}`, `${gaps[0].p.name} è sotto di ${COUNT[-gaps[0].gap] || -gaps[0].gap} livelli`, [
       "Minion sotto torre e niente duelli, finché non recupera.",
       `A ${gaps[0].p.name} l'ondata laterale più sicura, mentre gli altri stanno insieme.`,
-    ]);
+    ], `${gaps[0].p.name} è sotto di ${COUNT[-gaps[0].gap] || -gaps[0].gap} livelli: niente duelli`);
 
     // Il loro jungler
     if (jungle && !g.result) {
@@ -307,29 +311,29 @@
       if (j.dead && j.back >= 12) add(pit ? 78 : 60, `jg-dead-${Math.round(g.time + j.back)}`, `${j.name}, il loro jungler, è a terra per ${Math.round(j.back)} secondi`, [
         pit ? "Drago senza la loro Punizione." : "Entrate nel suo bosco: campi e visione dalla parte della corsia che spinge.",
         "Chi è in corsia può spingere senza guardarsi le spalle.",
-      ]);
+      ], `${j.name} a terra per ${Math.round(j.back)} s: ${pit ? "drago senza Punizione" : "entrate nel suo bosco"}`);
       // Quello che si legge dalla minimappa si dice e basta, senza consigli sopra.
       else if (spot?.eye) { /* niente */ }
       else if (odds && since <= 60 && min < 25) add(since <= 25 ? 73 : 56, `jg-${Math.round(spot.t)}`, `${j.name} visto ${since < 8 ? "adesso " : ""}in ${place}`, [
         far ? `${far === "top" ? "Top" : "Bot"} può spingere: in questo momento è lì solo ${inPct(odds[2 - spot.zone])} dei casi.` : "Top e bot: è a metà strada da tutti e due, spinta solo con la ward messa.",
         `Chi è in ${place} non si allunghi ancora: ci resta ${inPct(odds[spot.zone])} dei casi.`,
         spot.zone === 0 && pit ? "Drago: è dalla parte opposta." : spot.zone === 2 && min > 6 && min < 20 ? "Larve o Araldo, se sono vivi: è dalla parte opposta." : "",
-      ]);
+      ], `${j.name} in ${place} ${since < 8 ? "adesso" : `${Math.round(since)} s fa`}: ${far ? `${far} può spingere` : "ward prima di spingere"}`);
       else if (min < 4.5 && min > 1.5 && !spot) {
         const [six] = B.jungle.hits[j.id] || [0];
         if (six >= B.jungle.average[0] + 0.03) add(49, `jg-early-${j.id}`, `${j.name} colpisce presto`, [
           `Entro il 6' ha già partecipato a un'uccisione ${inPct(six)} delle partite: la media dei jungler è ${pct(B.jungle.average[0])}.`,
           "Ward sul fiume prima della terza ondata, e niente scambi lunghi senza sapere dov'è.",
-        ]);
+        ], `${j.name} colpisce presto: ward sul fiume`);
       } else if (min >= 4 && min < 14 && since > 150) add(38, "jg-lost", `Nessuno vede ${j.name} da un po'`, [
         "Chi è oltre metà corsia senza ward fa un passo indietro.",
         "Appena lo vedete, segnatelo qui sotto: tutti sanno quale parte è libera.",
-      ]);
+      ], `${j.name} non si vede da un po': un passo indietro`);
     }
 
     // In corsia: quando tornare, e cosa fare prima con l'ondata.
     const back = R.plan({ g, trip, jungle });
-    if (back) tips.push({ weight: back.weight, id: `back-${back.kind}-${trip.goal.id}`, title: back.title, options: back.options, from: back.from });
+    if (back) tips.push({ weight: back.weight, id: `back-${back.kind}-${trip.goal.id}`, title: back.title, options: back.options, brief: back.brief, from: back.from });
 
     // Oggetti: cosa si puo' finire adesso, e se conviene farlo prima di un obiettivo.
     const goal = trip?.goal;
@@ -339,9 +343,9 @@
       const soon = g.next ? Math.min(...[g.next.dragon, g.next.baron].map((t) => t - g.time).filter((t) => t > 25)) : Infinity;
       const rush = soon < 110 ? `L'obiettivo nasce tra ${Math.round(soon / 5) * 5} secondi: compra e poi vacci.` : "";
       if (trip.whole) add(g.me.dead ? 79 : rush ? 65 : 57, `buy-${goal.id}`, g.me.dead ? `Compra ${goal.name}` : `Puoi finire ${goal.name}`, [
-        g.me.dead ? `Hai ${R.num(g.me.gold)} di oro, ne bastano ${R.num(goal.left)}.` : `Ti costa ${R.num(goal.left)} e hai ${R.num(g.me.gold)}: spingi l'ondata e torna in base.`, rush, reason]);
+        g.me.dead ? `Hai ${R.num(g.me.gold)} di oro, ne bastano ${R.num(goal.left)}.` : `Ti costa ${R.num(goal.left)} e hai ${R.num(g.me.gold)}: spingi l'ondata e torna in base.`, rush, reason], `${g.me.dead ? "Compra" : "Puoi finire"} ${goal.name}`);
       else if (names && (g.me.dead || g.me.gold >= (min > 25 ? 1800 : 1200))) add(g.me.dead ? 75 : 50, `part-${goal.id}`, `${g.me.dead ? "Compra" : "Puoi comprare"} ${names}`, [
-        `Porta a ${goal.name}: poi ti mancano ${R.num(trip.left - trip.rest)} di oro.`, rush, reason]);
+        `Porta a ${goal.name}: poi ti mancano ${R.num(trip.left - trip.rest)} di oro.`, rush, reason], `${g.me.dead ? "Compra" : "Puoi comprare"} ${names}`);
     }
     // Chi resta indietro con i minion rispetto a chi gioca lo stesso campione.
     const slow = min > 6 && min < 26 ? g.us.players.filter((p) => p.role !== "support").map((p) => ({ p, f: SHOP.farm({ id: p.id, role: p.role, cs: p.cs, minute: min }) }))
@@ -349,25 +353,25 @@
     if (slow) add(44, `farm-${slow.p.id}`, `${slow.p.name} ha ${-slow.f.gap} minion meno del solito`, [
       `Di solito a questo punto ne ha ${slow.f.usual}: ${slow.p.role === "jungle" ? "prima i campi vivi, poi la prossima mossa" : "la prossima ondata laterale è sua"}.`,
       "Dopo ogni obiettivo, prima si raccoglie quello che c'è e poi si gira la mappa.",
-    ]);
+    ], `${slow.p.name}: ${-slow.f.gap} minion meno del solito`);
     const heals = them?.who.healers || [];
     if (heals.length && min > 11 && !g.us.players.some((p) => p.items.some((i) => WOUNDS.has(i)))) add(52, "wounds", `${C.names(heals.slice(0, 2))} si cura${heals.length > 1 ? "no" : ""} molto, e nessuno di voi ha Ferita grave`, [
       "Chi fa danni fisici: Chiamata del carnefice, 800 di oro.",
       "Chi fa danni magici: Sfera dell'oblio, 800 di oro.",
-    ]);
+    ], `Serve Ferita grave contro ${C.names(heals.slice(0, 2))}`);
     const stack = (set) => g.them.players.filter((p) => p.items.some((i) => set.has(i))).length;
     if (us && us.phys >= 0.6 && stack(ARMOR) >= 3) add(46, "armor", "Stanno comprando armatura", [
       "Penetrazione dell'armatura al prossimo oggetto per chi fa più danni fisici.",
       magic(us) ? `Più ondate e uccisioni a ${magic(us)}: i danni magici passano ancora.` : "Colpite prima chi non si è ancora difeso.",
-    ]);
+    ], "Comprano armatura: serve penetrazione");
     if (us && us.phys <= 0.4 && stack(RESIST) >= 3) add(46, "resist", "Stanno comprando resistenza magica", [
       "Penetrazione magica al prossimo oggetto per chi fa più danni.",
       physical(us) ? `Più ondate e uccisioni a ${physical(us)}: i danni fisici passano ancora.` : "Colpite prima chi non si è ancora difeso.",
-    ]);
+    ], "Comprano resistenza magica: serve penetrazione");
     if (min >= 32 && state.step >= -1) add(40, "late", "Da qui in poi una morte può costare la partita", [
       "Nessuno vada a mettere visione in solitaria.",
       "Se non vedete dove sono, aspettate che si muovano loro.",
-    ]);
+    ], "Da qui una morte può costare la partita");
 
     add(30, `plan-${min < 14 ? "early" : min < 25 ? "mid" : "late"}-${Math.sign(state.step)}`, ...plan(min, state.step, us));
     tips.sort((a, b) => b.weight - a.weight);
@@ -383,18 +387,18 @@
   function plan(min, step, us) {
     const s = us?.style;
     if (min < 14) {
-      if (step > 0) return ["Allargate il vantaggio", ["Chi ha appena vinto uno scambio spinge l'ondata e colpisce la torre.", "Il jungler entra nel loro bosco dalla parte della corsia che vince."]];
-      if (step < 0) return ["Fermate le perdite", ["Minion sotto torre e nessun duello: per ora pareggiare va bene.", "Il jungler gioca solo dove la corsia è ancora in partita."]];
-      return ["Fase di corsia", us?.early?.length ? us.early.slice(0, 2) : ["Scambi corti e visione sul fiume.", "Muovetevi quando la vostra ondata è già spinta."]];
+      if (step > 0) return ["Allargate il vantaggio", ["Chi ha appena vinto uno scambio spinge l'ondata e colpisce la torre.", "Il jungler entra nel loro bosco dalla parte della corsia che vince."], "Siete avanti: dopo ogni scambio vinto, torre"];
+      if (step < 0) return ["Fermate le perdite", ["Minion sotto torre e nessun duello: per ora pareggiare va bene.", "Il jungler gioca solo dove la corsia è ancora in partita."], "Siete indietro: minion sotto torre, niente duelli"];
+      return ["Fase di corsia", us?.early?.length ? us.early.slice(0, 2) : ["Scambi corti e visione sul fiume.", "Muovetevi quando la vostra ondata è già spinta."], "Scambi corti e visione sul fiume"];
     }
     if (min < 25) {
-      if (step > 0) return ["Stringete la mappa", ["Visione nel loro bosco e poi la torre esterna rimasta.", s?.mid]];
-      if (step < 0) return ["Giocate vicino a casa", ["Combattete solo attorno alle vostre torri.", "Cercate chi si allunga troppo: una presa sola rimette tutto in gioco."]];
-      return [s?.title || "Metà partita", [s?.mid || "Raggruppatevi per gli obiettivi.", s && firstSentence(s.steps[3])]];
+      if (step > 0) return ["Stringete la mappa", ["Visione nel loro bosco e poi la torre esterna rimasta.", s?.mid], "Siete avanti: visione nel loro bosco, poi torre"];
+      if (step < 0) return ["Giocate vicino a casa", ["Combattete solo attorno alle vostre torri.", "Cercate chi si allunga troppo: una presa sola rimette tutto in gioco."], "Siete indietro: combattete solo vicino alle torri"];
+      return [s?.title || "Metà partita", [s?.mid || "Raggruppatevi per gli obiettivi.", s && firstSentence(s.steps[3])], "Raggruppatevi per gli obiettivi"];
     }
-    if (step > 0) return ["Chiudete senza regalare niente", ["Barone con la visione attorno, poi assedio tutti insieme.", "Un inibitore alla volta: poi base, oggetti, e si riparte."]];
-    if (step < 0) return ["Vi basta uno scontro", ["Pulite le ondate e aspettate il loro errore sotto le torri.", s?.line]];
-    return [s?.title || "Finale", [s?.late || "Restate uniti attorno agli obiettivi.", s && s.steps[1]]];
+    if (step > 0) return ["Chiudete senza regalare niente", ["Barone con la visione attorno, poi assedio tutti insieme.", "Un inibitore alla volta: poi base, oggetti, e si riparte."], "Siete avanti: Barone, poi assedio tutti insieme"];
+    if (step < 0) return ["Vi basta uno scontro", ["Pulite le ondate e aspettate il loro errore sotto le torri.", s?.line], "Vi basta uno scontro: aspettate il loro errore"];
+    return [s?.title || "Finale", [s?.late || "Restate uniti attorno agli obiettivi.", s && s.steps[1]], "Restate uniti attorno agli obiettivi"];
   }
 
   /* ---------- a partita finita ---------- */

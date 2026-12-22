@@ -35,7 +35,7 @@
   /*
    * g: partita da coach.js; trip: la spesa da shop.js; jungle: da coach.hunt().
    * Restituisce null se non e' il momento, altrimenti
-   * { kind, title, options, from, risk, weight }.
+   * { kind, title, options, brief, from, risk, weight }.
    */
   function plan({ g, trip, jungle = null }) {
     const me = g.me;
@@ -121,7 +121,13 @@
       trip.quick && drake ? `Oppure finisci subito ${trip.quick.name}: è un oggetto intero, pronto per il drago.` : "",
     ].filter(Boolean);
     if (rush || cannon || drake) from = [...from, "timers"];
-    return { kind, title, options, risk: risk[0], weight, from: [...new Set(from)].map((k) => FROM[k]) };
+    // Tutto in una frase, per il riquadro sopra il gioco.
+    const how = { push: "pusha forte prima", slow: "prima due ondate insieme", freeze: "prima freeza", hold: "resta sotto torre" }[kind];
+    const brief = low ? `Torna, sei al ${me.hp}% di vita: ${away ? how : "niente spinta"}`
+      : rush && !away ? `Drago tra ${Math.max(5, Math.round(wait / 5) * 5)} s: recall dopo`
+      : almost && !drake && !away ? `Ancora un'ondata, ${num(almost)} di oro, poi recall: ${how}`
+      : `Recall${drake ? " prima del drago" : ""}: ${how}, rischio torre ${risk[0]}`;
+    return { kind, title, options, brief, risk: risk[0], weight, from: [...new Set(from)].map((k) => FROM[k]) };
   }
 
   const api = { plan, edge, num, FROM };

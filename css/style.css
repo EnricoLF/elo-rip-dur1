@@ -447,6 +447,11 @@ footer p { max-width: 1166px; margin: 0 auto 6px; }
 .eyebar[hidden] { display: none; }
 .eyepick { max-width: min(1100px, 94vw); padding: 20px; border: 1px solid var(--gold-3); background: var(--black); color: var(--gold-1); }
 .eyepick::backdrop { background: #010a13cc; }
+.align p { max-width: 70ch; }
+.alignfile, .alignsize { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.alignsize { margin: 0 0 14px; }
+.alignsize input { width: min(320px, 50vw); accent-color: var(--gold-2); }
+.align canvas { cursor: move; }
 .eyepick canvas { display: block; width: 100%; margin: 14px 0; cursor: crosshair; touch-action: none; }
 .marks3 { display: flex; flex-wrap: wrap; gap: 8px; }
 .asked { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }

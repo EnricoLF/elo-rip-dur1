@@ -21,7 +21,7 @@
   // quello dei titoli di ddragon.js (vedi tools/sync-ddragon.mjs).
   const shelf = new Map(Object.keys(B.items).map((id, i) => [+id, i]));
   const faces = new Map(Object.keys((!node && root.EloDdragon?.titles) || {}).map((id, i) => [id, i]));
-  const pic = (id, text) => ({ icon: shelf.has(id) ? shelf.get(id) : null, text });
+  const face = (id) => (faces.has(id) ? faces.get(id) : null);
 
   /*
    * L'oro di ognuno, stimato dal prezzo degli oggetti che si vedono sul tabellone:
@@ -31,58 +31,81 @@
   const total = (s) => s.players.reduce((n, p) => n + spent(p), 0);
   const gap = (n) => (n ? signed(n) : "pari");
 
-  // I numeri da scrivere sul tabellone, riga per riga, nell'ordine in cui li da' il gioco.
+  /*
+   * I numeri del tabellone, riga per riga, nell'ordine in cui li da' il gioco. La
+   * differenza e' sempre con l'avversario dello stesso ruolo: se in quella riga
+   * davanti c'e' un altro, `foe` dice chi e' quello giusto.
+   */
   function board(g) {
     if (!g || g.result || !g.us.players.length || !g.them.players.length) return null;
-    const side = (p) => (p ? { icon: faces.has(p.id) ? faces.get(p.id) : null, text: thousands(spent(p)) } : null);
+    const side = (p) => (p ? { id: p.id, text: thousands(spent(p)) } : null);
     const rows = [0, 1, 2, 3, 4].map((row) => {
       const [a, b] = [g.us, g.them].map((s) => s.players.find((p) => p.row === row));
-      return { us: side(a), them: side(b), lead: a && b ? gap(spent(a) - spent(b)) : "" };
+      const foe = a && a.role && g.them.players.find((p) => p.role === a.role);
+      return { us: side(a), them: side(b), lead: foe ? gap(spent(a) - spent(foe)) : "", foe: foe && foe !== b ? foe.id : null };
     });
     return { us: thousands(total(g.us)), them: thousands(total(g.them)), lead: gap(total(g.us) - total(g.them)), rows };
   }
 
-  // Cosa comprare tornando adesso, ogni pezzo con la sua icona.
+  /*
+   * Dove scriverli. Misure prese da un tabellone vero a 1920x1080: x parte dal
+   * centro dello schermo, y dall'alto, righe ogni 76 punti; tutto cresce con
+   * l'altezza dello schermo. fit: { x, y, k }, lo spostamento e la grandezza scelti
+   * in js/align.js. ink: 0 oro, 1 verde, 2 rosso, 3 grigio.
+   */
+  const TOP = 237;
+  function tags(b, fit) {
+    if (!b) return [];
+    const { x: dx = 0, y: dy = 0, k = 1 } = fit || {};
+    const out = [];
+    const put = (x, y, w, h, size, ink, text, id = "") => out.push({
+      x: Math.round(x * k + dx), y: Math.round(TOP + (y - TOP) * k + dy), w: Math.round(w * k), h: Math.round(h * k), size: Math.round(size * k), ink, icon: face(id), text });
+    const sign = (t) => (t[0] === "+" ? 1 : t[0] === "-" ? 2 : 3);
+    put(-562, 248, 116, 24, 18, 0, `${b.us} oro`);
+    put(446, 248, 116, 24, 18, 0, `${b.them} oro`);
+    put(-562, 273, 116, 22, 17, sign(b.lead), b.lead);
+    b.rows.forEach((r, i) => {
+      const y = 312 + i * 76;
+      if (r.us) put(-136, y, 74, 20, 15, 0, r.us.text, r.us.id);
+      if (r.lead) put(r.foe === null ? -58 : -61, y, r.foe === null ? 64 : 70, 20, r.foe === null ? 16 : 14, sign(r.lead), r.lead, r.foe);
+      if (r.them) put(455, y, 74, 20, 15, 0, r.them.text, r.them.id);
+    });
+    return out;
+  }
+
+  // Cosa comprare tornando adesso: l'oggetto a cui si punta, poi i pezzi.
   function purchase(trip) {
     if (!trip) return null;
-    const { goal } = trip;
-    const piece = (id) => pic(id, `${SHOP.item(id)[0]}, ${thousands(SHOP.cost(id))}`);
-    const parts = trip.whole ? trip.buy.slice(1) : trip.buy;
-    return { tone: "", title: pic(goal.id, trip.whole ? `Compra ${goal.name}` : `Prossimo: ${goal.name}`), lines: [
-      trip.whole ? `Hai già l'oro: costa ${thousands(goal.left)}.${parts.length ? " Con il resto:" : ""}`
-        : `Ti mancano ${thousands(trip.left - trip.rest)} di oro${parts.length ? " dopo questa spesa:" : "."}`,
-      ...parts.slice(0, 4).map(piece),
-      trip.ward && parts.length < 4 ? `${trip.ward.name}, ${trip.ward.cost}` : "",
-      trip.quick ? pic(trip.quick.id, `Oppure subito ${trip.quick.name}`) : trip.alt && !trip.whole ? pic(trip.alt.id, `Oppure ${trip.alt.name}`) : "",
+    const { goal, whole } = trip;
+    const pics = (ids) => ids.map((id) => shelf.get(id)).filter((n) => n !== undefined);
+    const names = [...(whole ? trip.buy.slice(1) : trip.buy).map((id) => SHOP.item(id)[0]), ...(trip.ward ? [trip.ward.name] : [])];
+    const parts = whole ? trip.buy.slice(1) : trip.buy;
+    return { tone: "", title: { icons: pics([goal.id]), text: whole ? `Compra ${goal.name}` : `${goal.name}: mancano ${thousands(trip.left - trip.rest)}` }, lines: [
+      names.length ? { icons: pics(parts).slice(0, 4), text: `${whole ? "Poi" : "Ora"}: ${names.join(", ")}` } : "",
+      trip.quick ? { icons: pics([trip.quick.id]), text: `Oppure subito ${trip.quick.name}` } : "",
     ].filter(Boolean) };
   }
 
   /*
    * g: partita da coach.js; tips: consigli in ordine di peso; trip: la spesa da
-   * shop.js; jungler: { name, text, seen } da js/live.js.
-   * Restituisce i blocchi dall'alto in basso: [{ tone, title, lines }].
+   * shop.js; jungler: { name, text, seen } da js/live.js, text vuoto se non si sa.
+   * Tab si tiene premuto un attimo: una frase per consiglio, il resto e' nella
+   * pagina. Restituisce i blocchi dall'alto in basso: [{ tone, title, lines }].
    */
   function blocks({ g, tips = [], trip = null, jungler = null }) {
     if (!g || g.result) return [];
-    const out = [];
     // L'acquisto ha il suo blocco. Il recall c'e' sempre, anche se non e' tra i primi due.
     const list = tips.filter((t) => !/^(buy|part)-/.test(t.id));
-    const first = list[0];
-    const second = list.slice(1).find((t) => /^back-/.test(t.id)) || list[1];
-    const lines = (t, n) => t.options.filter((o) => !/^Spesa: /.test(o)).slice(0, n);
-    if (first) out.push({ tone: "first", title: first.title, lines: lines(first, 3) });
-    if (second) out.push({ tone: "", title: second.title, lines: lines(second, /^back-/.test(second.id) ? 3 : 1) });
+    const two = [list[0], list.slice(1).find((t) => /^back-/.test(t.id)) || list[1]].filter(Boolean);
+    const out = two.map((t, i) => ({ tone: i ? "" : "first", title: t.brief || t.title, lines: [] }));
     const buy = purchase(trip);
     if (buy) out.push(buy);
-    // Se davanti, sul tabellone, non c'e' chi si affronta in corsia, lo si dice qui.
-    const foe = g.me && g.them.players.find((p) => p.role === g.me.role);
-    if (foe && foe.row !== g.me.row) out.push({ tone: "", title: `Oro contro ${foe.name}: ${gap(spent(g.me) - spent(foe))}`, lines: [] });
     // Se il jungler e' gia' in uno dei due consigli non serve ripeterlo.
-    if (jungler && ![first, second].some((t) => /^jg-/.test(t?.id))) out.push({ tone: jungler.seen ? "alert" : "", title: `Jungler: ${jungler.name}`, lines: [jungler.text] });
+    if (jungler?.text && !two.some((t) => /^jg-/.test(t.id))) out.push({ tone: jungler.seen ? "alert" : "", title: `${jungler.name}: ${jungler.text}`, lines: [] });
     return out;
   }
 
-  const api = { blocks, board };
+  const api = { blocks, board, tags };
   if (node) module.exports = api;
   else root.EloOverlay = api;
 })(typeof window !== "undefined" ? window : this);
