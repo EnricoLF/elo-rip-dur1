@@ -1,0 +1,12 @@
+{
+  "name": "elo-rip-dur1",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Randomizer di ruoli e campioni di League of Legends per una squadra di cinque",
+  "scripts": {
+    "start": "npx --yes http-server -c-1 -p 8080 .",
+    "test": "node --test",
+    "sync": "node tools/sync-ddragon.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

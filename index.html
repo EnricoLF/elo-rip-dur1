@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elo Rip Dur1</title>
+<meta name="claude:search" content="Randomizer di ruoli e campioni di League of Legends per una squadra di cinque. Si preme un bottone e da cinque portali Hextech blu e oro escono prima i ruoli, poi un campione alla volta da un rullo che rallenta. Si possono bloccare e rilanciare i campioni, scambiare i giocatori, modificare il pool di ogni ruolo e segnare vittorie e sconfitte. Simile a elo.rip, ultimate bravery, champion randomizer.">
+<meta name="theme-color" content="#010a13">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1l15 15-15 15L1 16z' fill='%23010a13' stroke='%23c8aa6e' stroke-width='2'/%3E%3Cpath d='M16 9l7 7-7 7-7-7z' fill='%230ac8b9'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=Cinzel:wght@700;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<svg width="0" height="0" class="defs" aria-hidden="true">
+  <symbol id="r-top" viewBox="0 0 34 34"><path class="dim" d="M21 14h-7v7h7zM26 11v15H11l-4 4h23V7z"/><path d="M4 4v24l5-5V9h14l5-5z"/></symbol>
+  <symbol id="r-jungle" viewBox="0 0 34 34"><path d="M25 3c-2.1 3.3-5.1 6.9-7 11.5a42 42 0 0 1 2 5.500 28 28 0 0 1 1-3c0-5 1.900-8.700 4-14zM13 20c-1.500-4.500-4.800-7-9-9 3.900 3.100 4.400 7.500 5 12l3.700 3.300C14.200 27.900 16.500 30.500 17 31c4.600-9.400-3.400-20.800-8-28 2.700 6.600 4.700 10.300 4 17zm8 5a15 15 0 0 1 0 2l4-4c.6-4.500 1.100-8.900 5-12-5.300 2.500-7.900 7.900-9 14z"/></symbol>
+  <symbol id="r-mid" viewBox="0 0 34 34"><path class="dim" d="M30 13l-4 4v9h-9l-4 4h17zM17 8l4-4H4v17l4-4V8z"/><path d="M25 4L4 25v5h5L30 9V4z"/></symbol>
+  <symbol id="r-adc" viewBox="0 0 34 34"><path class="dim" d="M13 20h7v-7h-7zM4 4v23l4-4V8h15l4-4z"/><path d="M30 6l-5 5v14H11l-5 5h24z"/></symbol>
+  <symbol id="r-support" viewBox="0 0 34 34"><path d="M26 13c3.500 0 8-4 8-4H23l-3 3 2 7 5-2-3-4zM22 5l-1.200-2h-7.700L12 5l5 6zm-5 9l-1-1-3 15 4 3 4-3-3-15zM11 9H0s4.500 4 8 4h2l-3 4 5 2 2-7z"/></symbol>
+  <symbol id="i-dice" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm2.500 7a1.700 1.700 0 1 0 0-3.400 1.700 1.700 0 0 0 0 3.400zm7 7a1.700 1.700 0 1 0 0-3.400 1.700 1.700 0 0 0 0 3.400zM12 13.700a1.700 1.700 0 1 0 0-3.400 1.700 1.700 0 0 0 0 3.400z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M11 5.500C9 4 6 3.500 3 3.700v14.800c3-.2 6 .3 8 1.800zM13 5.500c2-1.500 5-2 8-1.800v14.800c-3-.2-6 .3-8 1.800z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path class="shut" d="M7 10V7.500a5 5 0 0 1 10 0V10h1.500v11h-13V10zm2.300 0h5.400V7.500a2.700 2.700 0 0 0-5.400 0z"/></symbol>
+  <symbol id="i-unlock" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 9.700-1.700l-2.200.8A2.700 2.700 0 0 0 9.300 7v3h9.200v11h-13V10zm.8 2.300v6.400h8.400v-6.400z"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9z"/><path class="wave" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16.500 8.500a5 5 0 0 1 0 7M19 5.500a9 9 0 0 1 0 13"/></symbol>
+</svg>
+
+<header class="bar">
+  <h1>Elo Rip Dur1</h1>
+  <div class="controls">
+    <fieldset class="seg" id="suspense">
+      <legend>Suspense</legend>
+      <label><input type="radio" name="suspense" id="s-rapido" value="rapido"><span>Rapida</span></label>
+      <label><input type="radio" name="suspense" id="s-normale" value="normale"><span>Normale</span></label>
+      <label><input type="radio" name="suspense" id="s-infarto" value="infarto"><span>Infarto</span></label>
+    </fieldset>
+    <button type="button" class="icon" id="sound" aria-pressed="true" aria-label="Audio"><svg><use href="#i-sound"/></svg></button>
+  </div>
+</header>
+
+<main>
+  <section class="stage" id="stage" aria-label="Estrazione">
+    <div class="spot" id="spot" aria-hidden="true"></div>
+    <div class="booths" id="booths"></div>
+    <div class="floor">
+      <div class="console">
+        <button type="button" id="go" class="big"><span>Estrai la squadra</span></button>
+        <button type="button" id="redo" class="ghost" hidden>Rifai i campioni</button>
+        <button type="button" id="swap" class="ghost" hidden>Scambia i giocatori</button>
+      </div>
+      <p id="status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="verdict" id="verdict" aria-label="La partita" hidden>
+    <div class="cell">
+      <h2>Danni della squadra</h2>
+      <div class="split" id="split"><i id="splitA"></i></div>
+      <p class="ends"><span id="labA"></span><span id="labP"></span></p>
+      <p id="compText"></p>
+    </div>
+    <div class="cell" id="dareCell">
+      <h2>Sfida della partita</h2>
+      <p class="dare" id="dare"></p>
+      <button type="button" class="line" id="newDare">Cambia sfida</button>
+    </div>
+    <div class="cell">
+      <h2>Com'è andata?</h2>
+      <div class="pair">
+        <button type="button" class="solid" id="win" aria-pressed="false">Vittoria</button>
+        <button type="button" class="solid" id="loss" aria-pressed="false">Sconfitta</button>
+      </div>
+      <button type="button" class="line" id="copy">Copia la formazione</button>
+    </div>
+  </section>
+
+  <section class="band team" id="squadra">
+    <div class="wrap two">
+      <div>
+        <h2>Squadra</h2>
+        <p class="lead">Spegni chi stasera non c'è, o fissa il ruolo a chi ha già deciso.</p>
+        <ul class="players" id="players"></ul>
+      </div>
+      <div>
+        <h2>Regole</h2>
+        <ul class="rules">
+          <li><label class="switch"><input type="checkbox" id="o-flex"><i></i><span><b>Anche pick alternativi</b>Allarga ogni ruolo alle scelte meno comuni, tipo Vayne top.</span></label></li>
+          <li><label class="switch"><input type="checkbox" id="o-fearless"><i></i><span><b>Campioni senza ripetizioni</b><em id="usedText">Chi è già uscito non torna finché non azzeri.</em></span></label>
+            <button type="button" class="line" id="resetUsed" hidden>Azzera</button></li>
+          <li><label class="switch"><input type="checkbox" id="o-noRepeat"><i></i><span><b>Mai lo stesso ruolo di fila</b>Il ruolo della partita prima è escluso.</span></label></li>
+          <li><label class="switch"><input type="checkbox" id="o-dares"><i></i><span><b>Sfida della partita</b>Una penitenza a caso per tutta la squadra.</span></label></li>
+          <li class="row"><label for="o-rerolls"><b>Rilanci a testa</b></label>
+            <select id="o-rerolls"><option value="0">Nessuno</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="99">Senza limite</option></select></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="band pool" id="campioni">
+    <div class="wrap">
+      <h2>Campioni</h2>
+      <p class="lead">Ogni ruolo pesca da qui. Tocca un campione per toglierlo o aggiungerlo al ruolo.</p>
+      <div class="poolbar">
+        <div class="tabs" id="tabs" role="group" aria-label="Ruolo"></div>
+        <input type="search" id="search" placeholder="Cerca un campione" aria-label="Cerca un campione" autocomplete="off">
+        <button type="button" class="line" id="resetPool" hidden>Ripristina il ruolo</button>
+      </div>
+      <div class="grid" id="grid"></div>
+      <p id="noMatch" hidden>Nessun campione con questo nome.</p>
+    </div>
+  </section>
+
+  <section class="band games" id="partite">
+    <div class="wrap">
+      <h2>Partite</h2>
+      <p class="lead" id="gamesText"></p>
+      <ol id="games"></ol>
+      <button type="button" class="line" id="more" hidden>Mostra tutte</button>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Elo Rip Dur1 was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.</p>
+  <p id="version"></p>
+</footer>
+
+<script src="js/champions.js"></script>
+<script src="js/ddragon.js"></script>
+<script src="js/draft.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
