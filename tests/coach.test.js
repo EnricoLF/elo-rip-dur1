@@ -61,6 +61,28 @@ test("i consigli seguono l'andamento, e lasciano sempre una scelta", () => {
   }
 });
 
+test("dopo piu' uccisioni vale il tempo di chi torna per primo", () => {
+  // Nemici a terra per questi secondi, inibitore giu' e Barone vivo: cosa si propone?
+  const down = (...back) => {
+    const raw = frames()[5];
+    raw.allPlayers.forEach((p) => { p.isDead = false; p.respawnTimer = 0; });
+    raw.allPlayers.filter((p) => p.team === "CHAOS").forEach((p, i) => { p.isDead = !!back[i]; p.respawnTimer = back[i] || 0; });
+    raw.events.Events = raw.events.Events.filter((e) => e.EventName !== "BaronKill");
+    const { tips } = advise(raw);
+    const t = tips.find((x) => /^down-/.test(x.id));
+    return t && { title: t.title, nexus: t.options.some((o) => /^Nexus/.test(o)), baron: t.options.some((o) => /^Barone/.test(o)) };
+  };
+  // Il caso del rapporto: tre rientrano dopo dieci secondi, niente Nexus e niente Barone.
+  assert.deepEqual(down(50, 45, 10, 9, 9), { title: "Sono tutti a terra, per circa 9 secondi", nexus: false, baron: false });
+  assert.deepEqual(down(50, 45, 12), { title: "Sono in tre a terra, per circa 12 secondi", nexus: false, baron: false });
+  assert.deepEqual(down(31, 50, 45, 40, 44), { title: "Sono tutti a terra, per circa 31 secondi", nexus: true, baron: true });
+  assert.deepEqual(down(40, 25), { title: "Sono in due a terra, per circa 25 secondi", nexus: true, baron: true });
+  assert.deepEqual(down(40, 19), { title: "Sono in due a terra, per circa 19 secondi", nexus: false, baron: false });
+  // Chi sta gia' rientrando non si conta: restano gli altri due, con il loro tempo.
+  assert.deepEqual(down(50, 45, 3), { title: "Sono in due a terra, per circa 45 secondi", nexus: true, baron: true });
+  assert.equal(down(50), undefined);
+});
+
 test("le cure nemiche si segnalano solo finche' nessuno compra Ferita grave", () => {
   const raw = frames()[2];
   const seen = (r) => K.advise(K.read(r, champs), A, B, 0.5).tips.concat().some((t) => t.id === "wounds");

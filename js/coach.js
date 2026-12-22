@@ -202,11 +202,13 @@
 
     // Superiorita' numerica: e' il momento che vale di piu'.
     const gone = g.them.dead.filter((p) => p.back >= 8);
-    const window = gone.length ? Math.round(gone.map((p) => p.back).sort((a, b) => b - a)[Math.min(1, gone.length - 1)]) : 0;
+    // Conta chi torna per primo: da li' in poi non sono piu' tutti a terra.
+    const window = gone.length ? Math.round(Math.min(...gone.map((p) => p.back))) : 0;
+    const enough = window >= 20;
     if (gone.length >= 2 && alive > g.them.players.length - gone.length) {
       add(100 + gone.length, `down-${gone.length}`, `${gone.length === 5 ? "Sono tutti" : `Sono in ${COUNT[gone.length]}`} a terra, per circa ${window} secondi`, [
-        g.them.inhibs || (min > 28 && gone.length >= 4) ? "Nexus, se le vostre ondate sono già avanti." : "",
-        g.next && g.time >= g.next.baron && window >= 20 && alive >= 4 ? `Barone${val("baron")}, se avete vita e Punizione pronta.` : "",
+        enough && (g.them.inhibs || (min > 28 && gone.length >= 4)) ? "Nexus, se le vostre ondate sono già avanti." : "",
+        g.next && g.time >= g.next.baron && enough && alive >= 4 ? `Barone${val("baron")}, se avete vita e Punizione pronta.` : "",
         g.next && g.time >= g.next.dragon ? `${g.soul ? "Drago Maggiore" : "Drago"}${val(dragonKey(g.us))}: è vivo adesso.` : "",
         `${min >= 25 ? "Torre e inibitore" : "Torre"}${val(min >= 25 ? "inhib" : towerKey)} nella corsia dove l'ondata è già dalla vostra parte.`,
         "Se siete a poca vita: spingete e tornate in base tutti insieme.",
