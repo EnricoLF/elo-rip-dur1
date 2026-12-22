@@ -95,10 +95,12 @@ function look(now) {
   }
   const { rgba, img } = crop();
   const mine = model(cast.target);
-  let hit = watch.seen && E.find(img, mine, { near: { x: watch.seen.x * E.SIDE, y: watch.seen.y * E.SIDE } });
+  // Lo stesso campione e' anche tra i vostri: conta solo chi ha l'anello rosso.
+  const only = cast.ours.includes(cast.target) ? E.hostile(rgba, size) : null;
+  let hit = watch.seen && E.find(img, mine, { only, near: { x: watch.seen.x * E.SIDE, y: watch.seen.y * E.SIDE } });
   const trust = (h) => h && { ...h, trust: E.trust(rgba, img, art.ground, h, size) };
   hit = trust(hit);
-  if (!hit || hit.trust < E.SURE) hit = trust(E.find(img, mine));
+  if (!hit || hit.trust < E.SURE) hit = trust(E.find(img, mine, { only }));
   // Se li' ci somiglia di piu' un altro dei dieci, era lui.
   if (hit && hit.trust >= E.SURE && [...cast.ours, ...cast.foes].some((id) => id !== cast.target && I.of[id] && E.at(img, model(id), hit) >= hit.score)) hit = null;
   const was = !!watch.seen;

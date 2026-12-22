@@ -28,12 +28,20 @@
   const line = el("p", { className: "fine" });
   line.setAttribute("role", "status");
   const start = el("button", { type: "button", className: "ghost", textContent: "Guarda la minimappa", onclick: () => begin() });
-  const stop = el("button", { type: "button", className: "ghost", textContent: "Smetti di guardare", onclick: () => end() });
+  // Finche' lo schermo e' condiviso questa striscia resta in vista, anche a partita
+  // finita, quando il pannello non c'e' piu'.
+  const bar = el("div", { className: "eyebar", hidden: true }, el("span", { textContent: "L'app sta guardando il tuo schermo." }),
+    el("button", { type: "button", className: "ghost", textContent: "Smetti di guardare", onclick: () => end() }));
+  document.body.append(bar);
+  // Senza una partita da seguire, dopo un po' si smette da soli.
+  const IDLE = 5 * 60000;
+  let idle = 0;
+  const rest = () => { clearTimeout(idle); idle = track && !cast ? setTimeout(() => { end(); state = "rested"; draw(); }, IDLE) : 0; };
   const byHand = el("button", { type: "button", className: "line", textContent: "Indica dov'è la minimappa", onclick: () => worker?.postMessage({ type: "still" }) });
   const save = el("button", { type: "button", className: "line", textContent: "Salva quello che vede", onclick: () => download() });
   const who = el("select", { onchange: () => { target = who.value; who.blur(); send(); } });
   const pick = el("label", { className: "eyewho" }, "Cerca", who);
-  const panel = el("div", { className: "eye" }, line, el("div", { className: "eyerow" }, view, el("div", {}, pick, byHand, save)), start, stop);
+  const panel = el("div", { className: "eye" }, line, el("div", { className: "eyerow" }, view, el("div", {}, pick, byHand, save)), start);
 
   const TEXT = {
     off: "Se condividi lo schermo, l'app legge la minimappa e dice a voce dove si vede. Riot non l'ha approvata e potrebbe punire l'account: decidi tu, e provala prima in una partita personalizzata.",
@@ -41,6 +49,7 @@
     search: "Cerco la minimappa. Il gioco deve essere a schermo intero senza bordi.",
     blind: "In quel riquadro non riconosco i vostri campioni. Prova a indicarlo di nuovo.",
     idle: "Pronto: parte da solo quando comincia la partita.",
+    rested: "Per cinque minuti non c'è stata una partita, quindi ho smesso di guardare lo schermo.",
     denied: "Schermo non condiviso, quindi non guardo niente.",
     error: "Qualcosa è andato storto con lo schermo condiviso. Riprova.",
   };
@@ -53,7 +62,7 @@
     const on = !!track;
     line.textContent = state === "ok" ? `Minimappa trovata, riconosco ${info.known} dei vostri ${info.all}.${aside()}` : TEXT[state];
     start.hidden = on;
-    stop.hidden = !on;
+    bar.hidden = !on;
     view.parentElement.hidden = !on;
     view.hidden = state !== "ok";
     save.hidden = state !== "ok";
@@ -87,12 +96,14 @@
     state = cast ? "search" : "idle";
     tell("Va bene, guardo la minimappa.");
     if (cast) send();
+    rest();
     draw();
   }
   function end() {
     track?.stop();
     worker?.postMessage({ type: "stop" });
     [track, worker, video, now, info, state] = [null, null, null, null, {}, "off"];
+    rest();
     draw();
     changed();
   }
@@ -195,6 +206,7 @@
       if (cast) who.value = target || cast.target;
       now = latest = null;
       if (track) state = cast ? "search" : "idle";
+      rest();
       send();
       draw();
     },

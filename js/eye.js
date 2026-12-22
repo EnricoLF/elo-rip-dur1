@@ -137,8 +137,9 @@
   /*
    * Cerca un campione in un'immagine 256x256 RGBA. `m` da model().
    * Restituisce { x, y, score, size } del posto migliore, x e y da 0 a 1.
+   * only(posto): se c'e', si tengono solo i posti per cui e' vero.
    */
-  function find(img, m, { w = SIDE, h = SIDE, near = null } = {}) {
+  function find(img, m, { w = SIDE, h = SIDE, near = null, only = null } = {}) {
     let best = null;
     const mid = m[Math.floor(m.length / 2)];
     const r = Math.ceil(mid[0].d / 2) + 2;
@@ -160,7 +161,7 @@
         const [x, y] = [p.x + dx, p.y + dy];
         if (x < r || y < r || x >= w - r || y >= h - r) continue;
         const s = full(img, w, forms[form], x, y);
-        if (!best || s > best.score) best = { px: x, py: y, score: s, size, form };
+        if ((!best || s > best.score) && (!only || only({ px: x, py: y }))) best = { px: x, py: y, score: s, size, form };
       }
     }
     return best && { ...best, x: (best.px + 0.5) / w, y: (best.py + 0.5) / h };
@@ -211,6 +212,11 @@
     return s / n;
   }
 
+  // Con lo stesso campione nelle due squadre il viso non basta: serve un anello
+  // chiaramente rosso. Nel dubbio, per esempio con i colori per daltonici, si tace.
+  const REDDISH = 0.2;
+  const hostile = (rgba, d) => (p) => ring(rgba, p, d) >= REDDISH;
+
   /*
    * Quanto fidarsi di un nemico trovato: la somiglianza, corretta per l'anello
    * rosso e per la mappa che si intravede. Senza anello rosso (daltonismo, per
@@ -247,8 +253,10 @@
   const luminance = (rgba) => { const l = new Float32Array(rgba.length / 4); for (let i = 0; i < l.length; i++) l[i] = gray(rgba, i * 4); return l; };
 
   /*
-   * Cerca la minimappa nella meta' bassa dello schermo. grab(x, y, w, h, W, H)
-   * restituisce quel pezzo di schermo, in punti, ridotto a W x H (RGBA).
+   * Cerca la minimappa nell'angolo in basso a destra, dove sta di solito: cosi' una
+   * finestra chiara o un'altra mappa sullo schermo non la confondono. Chi l'ha
+   * spostata a sinistra la indica a mano. grab(x, y, w, h, W, H) restituisce quel
+   * pezzo di schermo, in punti, ridotto a W x H (RGBA).
    * map: mappa vuota RGBA, di lato `side`.
    * Restituisce { x, y, s, score } in punti dello schermo, oppure null.
    */
@@ -258,7 +266,7 @@
     const lum = luminance(grab(0, 0, W, H, w, h));
     const c = chart(map, side, 20);
     let top = [];
-    for (let s = 26; s <= 96; s *= 1.055) for (let y = Math.floor(h * 0.4); y + s <= h; y += 2) for (let x = 0; x + s <= w; x += 2) {
+    for (let s = 18; s <= 96; s *= 1.055) for (let y = Math.max(0, Math.floor(h * 0.96 - s)); y + s <= h; y++) for (let x = Math.max(0, Math.floor(w - h * 0.04 - s)); x + s <= w; x++) {
       const v = fit(lum, w, c, x, y, s);
       if (v < 0.3 || (top.length >= 6 && v <= top[5].v)) continue;
       const twin = top.findIndex((p) => Math.abs(p.x - x) + Math.abs(p.y - y) + Math.abs(p.s - s) < 8);
@@ -374,7 +382,7 @@
     return best;
   }
 
-  const api = { bare, ring, trust, SURE, place, watcher, measure, chart, locate, refine, luminance, SIDE, ICON, shrink, detail, template, model, find, at, corr };
+  const api = { bare, ring, hostile, trust, SURE, place, watcher, measure, chart, locate, refine, luminance, SIDE, ICON, shrink, detail, template, model, find, at, corr };
   if (typeof module !== "undefined") module.exports = api;
   else root.EloEye = api;
 })(typeof self !== "undefined" ? self : this);

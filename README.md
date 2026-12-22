@@ -90,8 +90,10 @@ I consigli in partita usano solo ciò che i giocatori vedono già (tabellone, an
 Spenta all'inizio di ogni sessione. Nel riquadro **Il loro jungler** si preme **Guarda la minimappa**, si sceglie lo schermo dove si gioca e, quando compare l'icona del loro jungler, l'app dice dove: "Lee Sin, fossa del drago". Solo il fatto: nessun consiglio e nessuna percentuale partono da qui.
 
 - Servono Chrome o Edge su PC, l'app aperta da `Avvia.bat` e il gioco **a schermo intero senza bordi**.
-- La minimappa si trova da sola. Se non ci riesce, **Indica dov'è la minimappa** la fa segnare a mano.
+- La minimappa si trova da sola, se sta in basso a destra. Se l'hai spostata, o se non ci riesce, **Indica dov'è la minimappa** la fa segnare a mano.
 - **Cerca** cambia il campione da seguire. Per provarla basta anche un solo bot, in personalizzata o nello strumento di allenamento.
+- Se lo stesso campione è in tutte e due le squadre, conta solo l'icona con l'anello chiaramente rosso. Nel dubbio l'app tace.
+- Finché lo schermo è condiviso, in basso a destra nella pagina c'è **Smetti di guardare**, anche a partita finita. Dopo cinque minuti senza partita smette da sola.
 - Le immagini restano nel browser: non si salvano e non si mandano a nessuno. **Salva quello che vede** scarica l'ultimo ritaglio solo se lo si preme.
 - Quello che è nella nebbia non c'è sullo schermo, quindi non si vede nemmeno qui.
 

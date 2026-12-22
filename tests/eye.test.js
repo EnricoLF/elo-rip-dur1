@@ -61,6 +61,49 @@ test("l'anello distingue i nemici, e dove si vede la mappa non c'e' nessuno", ()
   assert.ok(E.bare(seen(px), ground, { px: 60, py: 60 }, 24) < 0.32);
 });
 
+test("lo stesso campione nelle due squadre: vale solo quello con l'anello rosso", () => {
+  const f = face(77);
+  const m = E.model([f], 48, [23, 24, 25]);
+  const look = (put) => { const px = scene(put); return E.find(seen(px), m, { only: E.hostile(px, 24) }); };
+  // C'e' solo il vostro: non e' un avvistamento, anche se il viso e' identico.
+  const alone = scene([[f, 190, 190, BLUE]]);
+  assert.ok(E.find(seen(alone), m).score > 0.9);
+  assert.equal(look([[f, 190, 190, BLUE]]), null);
+  // Anello grigio, a meta' strada: nel dubbio niente.
+  assert.equal(look([[f, 190, 190, [120, 110, 105]]]), null);
+  // Ci sono tutti e due: si trova il loro.
+  const hit = look([[f, 190, 190, BLUE], [f, 60, 60, RED]]);
+  assert.ok(Math.hypot(hit.px - 60, hit.py - 60) <= 2, JSON.stringify(hit));
+});
+
+test("la minimappa si cerca solo in basso a destra, anche piccola", () => {
+  // Una mappa finta, con lo stesso disegno in piu' posti dello schermo.
+  const side = 256;
+  const map = new Uint8ClampedArray(side * side * 4).fill(255);
+  let s = 5;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const blobs = Array.from({ length: 40 }, () => [rnd() * side, rnd() * side, 12 + rnd() * 34, rnd() * 220]);
+  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) for (const [u, v, r, c] of blobs) if (Math.hypot(x - u, y - v) < r) for (let i = 0; i < 3; i++) map[(y * side + x) * 4 + i] = c;
+  const [W, H] = [1920, 1080];
+  const screen = (...maps) => (x, y, w, h, W2, H2) => {
+    const out = new Uint8ClampedArray(W2 * H2 * 4).fill(255);
+    for (let j = 0; j < H2; j++) for (let i = 0; i < W2; i++) {
+      const [u, v] = [x + (i + 0.5) * w / W2, y + (j + 0.5) * h / H2];
+      let c = 40 + 30 * Math.sin(u / 90) * Math.cos(v / 70);
+      for (const b of maps) if (u >= b.x && v >= b.y && u < b.x + b.s && v < b.y + b.s) c = map[(Math.floor((v - b.y) / b.s * side) * side + Math.floor((u - b.x) / b.s * side)) * 4];
+      for (let k = 0; k < 3; k++) out[(j * W2 + i) * 4 + k] = c;
+    }
+    return out;
+  };
+  const near = (a, b) => a && a.score >= 0.45 && Math.hypot(a.x - b.x, a.y - b.y) < b.s * 0.04 && Math.abs(a.s / b.s - 1) < 0.04;
+  const corner = (size, gap = 6) => ({ x: W - size - gap, y: H - size - gap, s: size });
+  const big = { x: 300, y: 560, s: 480 };
+  for (const b of [corner(130), corner(230), corner(400), corner(230, 24)]) {
+    const found = E.locate(screen(big, b), W, H, map, side);
+    assert.ok(near(found, b), `${b.s}: ${JSON.stringify(found)}`);
+  }
+});
+
 test("i posti hanno il nome che usano i giocatori, dai due lati", () => {
   const at = (a, b, blue = true) => E.place((a + 120) / 14990, 1 - (b + 120) / 15100, blue).say;
   // Coordinate di gioco note: torri, fosse e campi.

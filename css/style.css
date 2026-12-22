@@ -443,6 +443,8 @@ footer p { max-width: 1166px; margin: 0 auto 6px; }
 .eyeview { width: 132px; height: 132px; border: 1px solid var(--gold-3); }
 .eyewho { display: grid; gap: 4px; color: var(--grey); font-size: 14px; }
 .eyewho select { max-width: 100%; }
+.eyebar { position: fixed; z-index: 20; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); padding: 10px 14px; border: 1px solid #ff9d8a; background: var(--black); color: var(--gold-1); }
+.eyebar[hidden] { display: none; }
 .eyepick { max-width: min(1100px, 94vw); padding: 20px; border: 1px solid var(--gold-3); background: var(--black); color: var(--gold-1); }
 .eyepick::backdrop { background: #010a13cc; }
 .eyepick canvas { display: block; width: 100%; margin: 14px 0; cursor: crosshair; touch-action: none; }
