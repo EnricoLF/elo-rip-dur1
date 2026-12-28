@@ -1,0 +1,15 @@
+{
+  "name": "elo-rip-dur1-coach",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Risponde alle domande fatte in partita con Claude",
+  "scripts": {
+    "start": "node coach.mjs",
+    "prova": "node prova.mjs"
+  },
+  "engines": { "node": ">=22.12" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0"
+  }
+}

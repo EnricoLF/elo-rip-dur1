@@ -7,3 +7,8 @@ bot/token.txt
 bot/node/
 bot/node.zip
 bot/node.part/
+# Coach con Claude: la chiave e la copia di Node.js con npm restano su questo PC
+coach/chiave.txt
+coach/node/
+coach/node.zip
+coach/node.part/

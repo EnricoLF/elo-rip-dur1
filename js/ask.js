@@ -15,8 +15,9 @@
     return [m ? (m === 1 ? "un minuto" : `${m} minuti`) : "", r ? `${r} secondi` : ""].filter(Boolean).join(" e ") || "adesso";
   };
   const join = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} e ${l.at(-1)}` : l[0] || "");
-  const some = (n, one, many) => (n === 1 ? `una ${one}` : n ? `${n} ${many}` : `nessuna ${one}`);
-  const record = (p) => `${some(p.k, "uccisione", "uccisioni")} e ${some(p.d, "morte", "morti")}`;
+  const some = (n, one, many) => (n === 1 ? `una ${one}` : `${n} ${many}`);
+  // Quello che ha fatto, solo se c'e': "2 uccisioni e una morte", oppure niente.
+  const record = ({ k, d }) => join([k && some(k, "uccisione", "uccisioni"), d && some(d, "morte", "morti")].filter(Boolean));
   const end = (t) => (/[.!?]$/.test(t) ? t : t + ".");
 
   /*
@@ -68,15 +69,15 @@
     const hot = best(foes);
     // Il bersaglio e' chi fa danni e non sta davanti.
     const soft = best(foes.filter((p) => { const t = traitsOf(p.id, p.role); return t.dmg >= 2 && t.front <= 1; }));
-    if (!soft || soft.id === hot.id) return `${hot.name}, con ${record(hot)}, è il più forte dei loro: tieni i controlli per quando si avvicina.`;
-    return `Il bersaglio è ${soft.name}. Occhio a ${hot.name}, che è il più avanti, con ${record(hot)}.`;
+    if (!soft || soft.id === hot.id) return `${hot.name}${record(hot) && `, con ${record(hot)},`} è il più forte dei loro: tieni i controlli per quando si avvicina.`;
+    return `Il bersaglio è ${soft.name}. Occhio a ${hot.name}, che è il più avanti${record(hot) && `, con ${record(hot)}`}.`;
   }
   function versus({ g, champs }, text) {
     const named = [...champs.values()].filter((c) => { const n = plain(c.name); return n.length > 1 && ` ${text} `.includes(` ${n} `); });
     const p = g.them.players.find((x) => named.some((c) => c.id === x.id)) || (/corsia|avversari|matchup|contro di me|davanti/.test(text) ? g.them.players.find((x) => x.role === g.me?.role) : null);
     if (!p?.id) return "";
     const t = traitsOf(p.id, p.role);
-    const say = [`${p.name} ha ${record(p)}, livello ${p.level}`];
+    const say = [`${p.name} è a livello ${p.level}${record(p) && `, con ${record(p)}`}`];
     if (g.me && Math.abs(p.level - g.me.level) >= 2) say.push(p.level > g.me.level ? `è sopra di ${p.level - g.me.level} livelli, niente duelli` : `sei sopra di ${g.me.level - p.level} livelli`);
     const how = t.tags.includes("H") ? "Resta dietro ai minion: vive di una presa." : t.tags.includes("D") ? "Ti salta addosso: tieni lo scatto per quando entra." : t.tags.includes("S") ? "Ti elimina in fretta: non farti trovare sotto i due terzi di vita." : t.tags.includes("N") ? "Si cura: scambi corti e Ferita grave." : t.front >= 2 ? "È un muro: ignoralo finché puoi e colpisci chi sta dietro." : "Colpisci quando ha appena usato le abilità.";
     return `${end(say.join(", "))} ${how}`;

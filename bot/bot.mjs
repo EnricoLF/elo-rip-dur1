@@ -6,10 +6,10 @@
 import { chmod, readFile, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { Readable, Writable } from "node:stream";
-import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Client, Events, GatewayIntentBits, MessageFlags } from "discord.js";
 import { AudioPlayerStatus, createAudioPlayer, createAudioResource, entersState, joinVoiceChannel, NoSubscriberBehavior, StreamType, VoiceConnectionStatus } from "@discordjs/voice";
+import { listen as feed } from "../companion/feed.mjs";
 import { say } from "./audio.mjs";
 
 const KEY = fileURLToPath(new URL("token.txt", import.meta.url));
@@ -59,37 +59,8 @@ export function speaker({ voice = say, log = console.log } = {}) {
   };
 }
 
-// Le frasi dal programma aperto con Avvia.bat, su questo PC. Se si chiude, riprova.
-export function listen(onPhrase, { ports = Array.from({ length: 11 }, (_, i) => 4321 + i), wait = 3000, onState = () => {} } = {}) {
-  let stopped = false;
-  const stop = new AbortController();
-  (async () => {
-    while (!stopped) {
-      for (const port of ports) {
-        const base = `http://127.0.0.1:${port}`;
-        try {
-          const hi = await fetch(`${base}/live/hello`, { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(1500)]) });
-          if (!hi.ok || (await hi.json()).app !== "elo-rip-dur1") continue;
-          const res = await fetch(`${base}/say/feed`, { signal: stop.signal });
-          if (!res.ok) continue;
-          onState(true);
-          let text = "";
-          for await (const part of res.body.pipeThrough(new TextDecoderStream())) {
-            text += part;
-            for (let end; (end = text.indexOf("\n\n")) >= 0; text = text.slice(end + 2)) {
-              const line = text.slice(0, end);
-              if (line.startsWith("data: ")) { const p = JSON.parse(line.slice(6)); onPhrase(p.text, p.urgent); }
-            }
-          }
-        } catch { /* chiuso, oppure un altro programma su quella porta */ }
-        if (stopped) return;
-        onState(false);
-      }
-      await sleep(wait, null, { signal: stop.signal }).catch(() => {});
-    }
-  })();
-  return () => { stopped = true; stop.abort(); };
-}
+// Le frasi dal programma aperto con Avvia.bat, su questo PC.
+export const listen = (onPhrase, options) => feed("/say/feed", (p) => onPhrase(p.text, p.urgent), options);
 
 export async function start({ token, rest = {}, voice = say, log = console.log, ports, wait }) {
   const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates], rest });

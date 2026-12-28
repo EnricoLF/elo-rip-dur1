@@ -52,8 +52,14 @@
     const local = () => { set({ id, q, a: ready || HELP, who: "" }); talk(ready || HELP); };
     if (!coach || (!tap && ready && A.sharp(q))) return local();
     set({ id, q, a: "", busy: true, who: "Claude" });
-    // Se Claude tarda si risponde con le regole; quello che arriva dopo non conta.
-    timer = setTimeout(() => { if (now?.id === id && !now.a) { now.id = 0; local(); } }, LATE);
+    // Se Claude tarda si risponde con le regole, se una risposta c'e'; quello che
+    // arriva dopo non conta, perche' il numero della domanda e' cambiato.
+    timer = setTimeout(() => {
+      if (now?.id !== id || now.a) return;
+      const text = ready || "Claude non ha risposto in tempo.";
+      set({ id: ++serial, q, a: text, who: "" });
+      talk(text);
+    }, ready ? LATE : LATE * 2);
     fetch("/coach", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, text: tap ? "Cosa faccio adesso?" : q, state: A.state(ctx) }) })
       .then((r) => r.json()).then((r) => { if (!r.ok) throw new Error("nessun coach"); }).catch(() => { if (now?.id === id && !now.a) { clearTimeout(timer); local(); } });
   }
@@ -161,7 +167,7 @@
   if (cfg.mic && Speech) check().then(draw);
 
   // Le frasi della risposta, una per riga, per il riquadro in gioco.
-  const lines = (a) => a.match(/[^.!?]+[.!?]*\s*/g)?.map((t) => t.trim()).filter(Boolean).slice(0, 6) || [];
+  const lines = (a) => a.split(/(?<=[.!?])\s+/).filter(Boolean).slice(0, 6);
   window.EloVoice = {
     panel, settings, talk, ask,
     wire(h) { ({ context, changed } = { context, changed, ...h }); draw(); },

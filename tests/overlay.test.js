@@ -33,15 +33,15 @@ test("il riquadro dice una frase per consiglio, poi l'acquisto con le icone e il
   ];
   const trip = tripOf(g, { gold: 1000, items: [1055, 3006] });
   const out = O.blocks({ g, tips, trip, jungler: { name: "Lee Sin", text: "top, 12 s fa", seen: true } });
-  assert.deepEqual(out[0], { tone: "first", title: "2 a terra per 18 s: drago o torre", lines: [] });
-  assert.deepEqual(out[1], { tone: "", title: "Drago tra 60 s: spingete mid e bot", lines: [] });
+  assert.deepEqual(out[0], { pane: "consigli", tone: "first", title: "2 a terra per 18 s: drago o torre", lines: [] });
+  assert.deepEqual(out[1], { pane: "consigli", tone: "", title: "Drago tra 60 s: spingete mid e bot", lines: [] });
   // Ogni oggetto ha la sua icona: il posto nel foglio, nell'ordine di builds.js.
   const shelf = Object.keys(B.items);
   assert.match(out[2].title.text, new RegExp(`^${trip.goal.name}: mancano [\\d.]+$`));
   assert.deepEqual(out[2].title.icons.map((n) => shelf[n]), [String(trip.goal.id)]);
   assert.match(out[2].lines[0].text, /^Ora: /);
   assert.deepEqual(out[2].lines[0].icons.map((n) => shelf[n]), trip.buy.map(String));
-  assert.deepEqual(out[3], { tone: "alert", title: "Lee Sin: top, 12 s fa", lines: [] });
+  assert.deepEqual(out[3], { pane: "jungler", tone: "alert", title: "Lee Sin: top, 12 s fa", lines: [] });
   assert.equal(out.length, 4);
   // Se il jungler e' gia' il primo consiglio non si ripete, e se non si sa dov'e' si tace.
   const once = O.blocks({ g, tips: [{ id: "jg-300", title: "Lee Sin visto in top", options: ["z"] }], jungler: { name: "Lee Sin", text: "t" } });

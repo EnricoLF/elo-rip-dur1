@@ -347,6 +347,7 @@ footer p { max-width: 1166px; margin: 0 auto 6px; }
 
 /* ---------- confronto e parte dal vivo ---------- */
 .duel { display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1.15fr); gap: 24px clamp(24px, 4vw, 56px); align-items: start; margin-top: 22px; }
+.draft > .duel { grid-column: 1 / -1; margin-top: 0; }
 .duel > .answers, .duel > .fine { grid-column: 1 / -1; }
 .duel > .fine { max-width: 92ch; }
 .odds { display: grid; }
