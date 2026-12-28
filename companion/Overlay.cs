@@ -86,6 +86,7 @@ public class EloOverlay
         public readonly int W, H;
         public readonly IntPtr Handle;
         public readonly Bitmap Pic;
+        public readonly IntPtr Bits;
         public Canvas(int w, int h)
         {
             W = Math.Max(1, w);
@@ -99,6 +100,7 @@ public class EloOverlay
             IntPtr bits;
             Handle = CreateDIBSection(IntPtr.Zero, ref info, 0, out bits, IntPtr.Zero, 0);
             if (Handle == IntPtr.Zero) throw new InvalidOperationException("memoria del disegno non disponibile");
+            Bits = bits;
             Pic = new Bitmap(W, H, W * 4, PixelFormat.Format32bppPArgb, bits);
         }
         public void Dispose() { Pic.Dispose(); DeleteObject(Handle); }
@@ -678,6 +680,7 @@ public class EloOverlay
      */
     void Minimap(bool on)
     {
+        if (on && glow && red == null) red = Border(game.Width, game.Height);
         int age = Environment.TickCount - glowing;
         bool lit = on && glow && alarm > 0 && age >= 0 && age < GLOW;
         if (lit) Edges(age); else edge.Drop();
@@ -733,24 +736,31 @@ public class EloOverlay
         }
     }
 
+    // Il bordo si prepara prima che serva, un punto alla volta: farlo quando arriva
+    // il pericolo fermerebbe tutto il resto proprio allora.
+    static Canvas Border(int w, int h)
+    {
+        Canvas c = new Canvas(w, h);
+        int thick = (int)(h * 0.11f);
+        int[] tone = new int[thick + 1], row = new int[c.W];
+        for (int i = 0; i < thick; i++)
+        {
+            float k = 1 - (float)i / thick;
+            int a = (int)(190 * k * k);
+            tone[i] = a << 24 | 230 * a / 255 << 16 | 20 * a / 255 << 8 | 20 * a / 255;
+        }
+        for (int y = 0; y < c.H; y++)
+        {
+            int far = Math.Min(thick, Math.Min(y, c.H - 1 - y));
+            for (int x = 0; x < c.W; x++) row[x] = tone[Math.Min(far, Math.Min(x, c.W - 1 - x))];
+            Marshal.Copy(row, 0, new IntPtr(c.Bits.ToInt64() + (long)y * c.W * 4), c.W);
+        }
+        return c;
+    }
+
     // Due lampi rossi ai lati dello schermo, che non coprono il centro.
     void Edges(int age)
     {
-        if (red == null)
-        {
-            red = new Canvas(game.Width, game.Height);
-            int w = (int)(game.Height * 0.11f);
-            using (Graphics g = Graphics.FromImage(red.Pic))
-            {
-                g.Clear(Color.Transparent);
-                g.CompositingMode = CompositingMode.SourceCopy;
-                for (int i = 0; i < w; i++)
-                {
-                    float k = 1 - (float)i / w;
-                    using (Pen p = new Pen(Color.FromArgb((int)(190 * k * k), 230, 20, 20))) g.DrawRectangle(p, i, i, game.Width - 1 - i * 2, game.Height - 1 - i * 2);
-                }
-            }
-        }
         double wave = Math.Sin(Math.PI * 2 * age / GLOW);
         edge.Put(red, game.X, game.Y, (byte)(255 * Math.Abs(wave)));
     }
