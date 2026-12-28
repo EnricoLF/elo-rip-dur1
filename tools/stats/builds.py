@@ -80,6 +80,10 @@ X = np.stack([(T[:, :, 0] * T[:, :, 1]).sum(1) / T[:, :, 1].sum(1), T[:, :, 2].s
 mean, sd = X.mean(0), X.std(0); Z = (X - mean) / sd
 Zw = np.stack([within(Z[:, c]) for c in range(len(CTX))], 1)
 
+# Gli stessi acquisti servono a matchups.py.
+np.savez(folder + "/acquisti.npz", G=G.astype(np.int32), t=head[G, 0], role=role.astype(np.int8), slot=slot.astype(np.int8), me=me.astype(np.int16), item=item.astype(np.int16),
+         rest=rest.astype(np.float32), Z=Z.astype(np.float32), foe=champs.reshape(-1, 2, 5)[G, 1 - side].astype(np.int16), cell=ci.astype(np.int32))
+
 def learn(use):
     """Effetti da un sottoinsieme di acquisti. Restituisce anche come usarli."""
     r = rest[use]; c, i, z = ci[use], item[use], Zw[use]

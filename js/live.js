@@ -17,6 +17,9 @@
   const REVIEW = window.EloReview;
   const TEAM = window.EloTeam;
   const likes = window.EloAdvisor.likes(window.EloStats);
+  const IN_GAME = /^(GameStart|InProgress|Reconnect)$/;
+
+  const NAME = document.title;
 
   let linked = false;
   let state = null;
@@ -143,49 +146,68 @@
     const first = tips[0];
     const card = (t) => el("li", {}, el("h3", { textContent: t.title }), el("ul", {}, ...t.options.map((o) => el("li", { textContent: o }))),
       t.from ? el("p", { className: "fine" }, "Regole prese da: ", ...t.from.flatMap(([name, href], i) => [i ? ", " : "", el("a", { href, target: "_blank", rel: "noreferrer", textContent: name })]), ".") : "");
-    $("liveBody").replaceChildren(question ? el("div", { className: "asked" }, ...question.map(([text, act]) => el("button", { type: "button", className: "ghost", textContent: text, onclick: act }))) : "", el("div", { className: "match" },
-      el("div", {}, g.result ? (!demo && REVIEW.panel()) || "" : el("ul", { className: "tips" }, ...tips.map(card)), g.result ? "" : shopping(g, buys, trip)),
-      el("div", {},
-        g.result || g.time < 180 ? "" : el("div", { className: "odds" }, el("strong", { textContent: Math.round(chance * 100) + "%" }),
-          el("span", { textContent: "di vittorie da una situazione così" })),
-        el("table", {}, el("thead", {}, el("tr", {}, el("th", { textContent: "Voi" }), el("td"), el("th", { textContent: "Loro" }))),
-          el("tbody", {}, row("Uccisioni", g.us.kills, g.them.kills), row("Torri", g.us.towers, g.them.towers), row("Draghi", g.us.dragons, g.them.dragons),
-            row("Livello medio", Math.round(g.us.level * 10) / 10, Math.round(g.them.level * 10) / 10), row("Minion", g.us.cs, g.them.cs))),
-        g.result ? "" : jungle ? tracker(jungle) : g.rift && EYE?.can && linked && !demo ? el("div", { className: "tracker" }, el("h3", { textContent: "Minimappa" }), EYE.panel) : "",
-        draft ? el("p", { className: "fine", textContent: `La draft dava ${Math.round(draft.p * 100)}%. Danni fisici: voi ${Math.round(us.phys * 100)}%, loro ${Math.round(them.phys * 100)}%.` }) : "")));
+    const score = el("table", {}, el("thead", {}, el("tr", {}, el("th", { textContent: "Voi" }), el("td"), el("th", { textContent: "Loro" }))),
+      el("tbody", {}, row("Uccisioni", g.us.kills, g.them.kills), row("Torri", g.us.towers, g.them.towers), row("Draghi", g.us.dragons, g.them.dragons),
+        row("Livello medio", Math.round(g.us.level * 10) / 10, Math.round(g.them.level * 10) / 10), row("Minion", g.us.cs, g.them.cs)));
+    $("liveOdds").hidden = !!g.result || g.time < 180;
+    $("liveOdds").replaceChildren(el("strong", { textContent: Math.round(chance * 100) + "%" }), el("span", { textContent: "di vittorie da una situazione così" }));
+    // Un colpo d'occhio: cosa fare, cosa comprare, dov'e' il loro jungler. Il resto sotto.
+    $("liveBody").replaceChildren(
+      question ? el("div", { className: "asked" }, ...question.map(([text, act]) => el("button", { type: "button", className: "ghost", textContent: text, onclick: act }))) : "",
+      g.result ? (!demo && REVIEW.panel()) || "" : el("div", { className: "glance" },
+        el("ul", { className: "tips" }, ...tips.map(card)),
+        purchase(g, buys, trip),
+        jungle ? tracker(jungle) : g.rift && EYE?.can && linked && !demo ? el("div", { className: "tracker" }, el("h3", { textContent: "Minimappa" }), EYE.panel) : ""),
+      el("div", { className: "match" }, g.result ? "" : mates(g, buys),
+        el("div", {}, score, draft ? el("p", { className: "fine", textContent: `La draft dava ${Math.round(draft.p * 100)}%. Danni fisici: voi ${Math.round(us.phys * 100)}%, loro ${Math.round(them.phys * 100)}%.` }) : "")));
+    // Si legge anche dalla barra delle applicazioni, senza aprire la pagina.
+    document.title = g.result ? NAME : `${first.title} | ${K.mmss(g.time)}`;
     if (!g.result && first) speak(first);
     // Alla squadra solo quello che si sa dal tabellone: ne' minimappa ne' cose di uno solo.
     if (!g.result && !demo && bot && aloud) toTeam(K.advise(g, us, them, chance, { stake: L.stake, jungle: K.hunt(g), trip: null }).tips);
     if (!demo) inGame(OVER.blocks({ g, tips, trip, jungler: jungle && { name: jungle.p.name, text: nearby(jungle), seen: !!jungle.spot?.eye && !!EYE.now() } }), OVER.tags(OVER.board(g), ALIGN.fit()));
   }
 
-  // Il prossimo acquisto di ognuno. Per chi guarda, anche cosa ci sta con l'oro che ha.
-  function shopping(g, buys, trip) {
-    const min = g.time / 60;
+  const upper = (t) => t[0].toUpperCase() + t.slice(1);
+  const pace = (g, p) => {
+    const farm = p.role === "support" ? null : SHOP.farm({ id: p.id, role: p.role, cs: p.cs, minute: g.time / 60 });
+    return farm ? (Math.abs(farm.gap) < 5 ? "minion nella media" : `${Math.abs(farm.gap)} minion ${farm.gap > 0 ? "più" : "meno"} del solito`) : "";
+  };
+
+  // Il tuo prossimo acquisto: cosa, con che oro, e perche' contro questi nemici.
+  function purchase(g, buys, trip) {
+    const p = g.me;
+    const b = p && buys.get(p.id);
+    if (!b) return "";
+    const foe = g.them.players.find((x) => x.role === p.role && x.id);
+    const [best, alt] = b.next;
+    const head = [el("h3", { textContent: "Il tuo prossimo acquisto" }),
+      el("div", { className: "facing" }, champIcon(p.id), foe ? champIcon(foe.id) : "", el("div", {}, el("b", { textContent: foe ? `${p.name} contro ${foe.name}` : p.name }), el("span", { textContent: upper(pace(g, p) || ROLE_NAME[p.role]) })))];
+    if (!best) return el("div", { className: "mine" }, ...head, el("p", { textContent: "Inventario completo." }));
+    const wait = Math.ceil((best.left - p.gold) / trip.rate);
+    const money = trip.whole ? `Hai già l'oro: ti costa ${R.num(best.left)}.` : `Ti mancano ${R.num(best.left - p.gold)} di oro, circa ${wait === 1 ? "un minuto" : wait + " minuti"} a questo ritmo.`;
+    // Tornando adesso: come spendere tutto l'oro che c'e'.
+    const cart = [...trip.buy.map((i) => ({ id: i, name: SHOP.item(i)[0] })), ...(trip.ward ? [trip.ward] : [])];
+    const then = b.after[0];
+    // Cosa cambia contro l'avversario di corsia, anche quando non cambia niente.
+    const why = best.shift && !best.why.some((t) => t.startsWith("contro ")) ? [...best.why, best.shift] : best.why;
+    return el("div", { className: "mine" }, ...head,
+      el("div", { className: "goal" }, itemIcon(best.id), el("div", {}, el("b", { textContent: best.name }), el("span", { textContent: money }))),
+      cart.length ? el("p", { className: "cart" }, el("span", { textContent: "Se torni adesso:" }), ...cart.map((x) => el("span", {}, itemIcon(x.id), x.name)), trip.quick ? el("span", {}, "oppure subito", itemIcon(trip.quick.id), trip.quick.name) : "") : "",
+      why.length ? el("ul", { className: "why" }, ...why.map((t) => el("li", { textContent: upper(t) + "." }))) : "",
+      el("p", { className: "fine", textContent: [alt && `Oppure ${alt.name}.`, then && `Poi ${then.name}.`].filter(Boolean).join(" ") }));
+  }
+
+  // Gli altri quattro, in una riga a testa.
+  function mates(g, buys) {
     const row = (p) => {
       const b = buys.get(p.id);
-      const best = b?.next[0];
-      const mine = g.me?.id === p.id;
-      const farm = p.role === "support" ? null : SHOP.farm({ id: p.id, role: p.role, cs: p.cs, minute: min });
-      const pace = farm ? (Math.abs(farm.gap) < 5 ? "minion nella media" : `${Math.abs(farm.gap)} minion ${farm.gap > 0 ? "più" : "meno"} del solito`) : "";
-      const text = [];
-      if (mine && best) {
-        const wait = Math.ceil((best.left - g.me.gold) / trip.rate);
-        text.push(trip.whole ? `Hai già l'oro: ti costa ${R.num(best.left)}.` : `Ti mancano ${R.num(best.left - g.me.gold)} di oro, circa ${wait === 1 ? "un minuto" : wait + " minuti"} a questo ritmo.`);
-      }
-      if (best?.why.length) text.push(best.why.join(", ") + ".");
-      const alt = b?.next[1];
-      const li = el("li", {}, champIcon(p.id), el("div", { className: "who" }, el("b", { textContent: mine ? `${p.name}, tu` : p.name }), pace),
-        best ? itemIcon(best.id) : el("i"), el("div", {}, el("b", { textContent: best ? best.name : b ? "Inventario completo" : "Pochi dati" }),
-          text.length ? el("span", { textContent: text.map((t) => t[0].toUpperCase() + t.slice(1)).join(" ") }) : alt ? el("span", { textContent: `Oppure ${alt.name}.` }) : ""));
-      if (mine) li.className = "me";
-      // Tornando adesso: come spendere tutto l'oro che c'e'.
-      const cart = mine && trip ? [...trip.buy.map((i) => ({ id: i, name: SHOP.item(i)[0], cost: SHOP.cost(i) })), ...(trip.ward ? [trip.ward] : [])] : [];
-      if (cart.length) li.append(el("div", { className: "cart" }, el("span", { textContent: "Tornando adesso" }), ...cart.map((x) => el("span", {}, itemIcon(x.id), x.name)), trip.quick ? el("span", {}, "oppure subito", itemIcon(trip.quick.id), trip.quick.name) : ""));
-      return li;
+      const [best, alt] = b?.next || [];
+      const text = best?.why.length ? upper(best.why[0]) + "." : alt ? `Oppure ${alt.name}.` : "";
+      return el("li", {}, champIcon(p.id), el("div", { className: "who" }, el("b", { textContent: p.name }), pace(g, p)),
+        best ? itemIcon(best.id) : el("i"), el("div", {}, el("b", { textContent: best ? best.name : b ? "Inventario completo" : "Pochi dati" }), text ? el("span", { textContent: text }) : ""));
     };
-    const list = g.us.players.filter((p) => p.id).sort((a, b) => (b.id === g.me?.id) - (a.id === g.me?.id));
-    return el("div", { className: "buys" }, el("h3", { textContent: "Prossimo acquisto" }), el("ul", {}, ...list.map(row)));
+    return el("div", { className: "buys" }, el("h3", { textContent: g.me ? "Cosa comprano gli altri" : "Prossimo acquisto" }), el("ul", {}, ...g.us.players.filter((p) => p.id && p.id !== g.me?.id).map(row)));
   }
 
   // L'ultimo avvistamento tra quello premuto a mano e quello della minimappa.
@@ -396,6 +418,7 @@
     const s = demo ? demo.state : state;
     const show = !!s && (s.select || s.game || (s.phase && /^(GameStart|InProgress)$/.test(s.phase)) || over);
     $("vivo").hidden = !show;
+    stand(show && !s.select && !!s.game);
     // Il riquadro si accende anche prima di giocare: i suoi bottoni stanno dove si guarda.
     const place = $(show && !demo ? "glassLive" : "glassHome");
     if ($("glass").parentNode !== place) place.append($("glass"));
@@ -408,10 +431,23 @@
     if (!demo && (s.select || /^(Lobby|Matchmaking|ReadyCheck)$/.test(s.phase))) match = null;
     if (s.select) { over = false; ended = ""; if (serious()) followDraft(s.select); else renderSelect(s.select); } else if (s.game) renderGame(s.game);
     else if (!over) { title("Partita in caricamento", "I consigli partono appena il gioco risponde."); $("liveBody").replaceChildren(); }
-    if (/^(Lobby|Matchmaking|ReadyCheck)$/.test(s.phase)) { over = false; $("vivo").hidden = true; }
+    if (/^(Lobby|Matchmaking|ReadyCheck)$/.test(s.phase)) { over = false; $("vivo").hidden = true; stand(false); }
+  }
+
+  // Durante la partita il pannello sta in cima a tutto, sopra anche al titolo:
+  // con un alt-tab si legge subito. Finita la partita torna al suo posto.
+  function stand(top) {
+    if (document.body.classList.contains("ingame") === top) return;
+    document.body.classList.toggle("ingame", top);
+    if (top) { document.querySelector(".bar").before($("vivo")); scrollTo(0, 0); } else { document.querySelector("main").prepend($("vivo")); $("liveOdds").hidden = true; document.title = NAME; }
   }
 
   function renderLink() {
+    // Sempre in vista, per capire al volo a che punto e' il collegamento.
+    const chip = $("linkChip");
+    const game = IN_GAME.test(state?.phase || "");
+    chip.textContent = !linked ? "Non collegato al gioco" : state?.game ? "In partita" : game ? "Partita trovata, il gioco non risponde ancora" : state?.select ? "Selezione in corso" : state?.client ? "Client collegato" : "Aspetto il client di LoL";
+    chip.className = "linkchip" + (!linked ? "" : state?.game || state?.client ? " on" : " wait");
     $("howto").hidden = linked;
     $("linkState").hidden = !linked;
     $("linkState").textContent = !linked ? "" : !state?.client && !state?.game ? "Programma acceso. Apri il client di League of Legends e ci penso io."
@@ -455,6 +491,7 @@
     setGuest(null);
     refresh();
   }
+  $("linkChip").onclick = () => $("collega").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   $("demo").onclick = startDemo;
   $("stopDemo").onclick = stopDemo;
 
@@ -481,7 +518,7 @@
     feed.addEventListener("bot", (e) => { bot = e.data === "1"; showBot(); });
     // Anche dopo che il programma e' stato chiuso e riaperto.
     feed.onopen = () => { linked = true; renderLink(); if (wanted) wantOverlay(true); };
-    feed.onerror = () => { $("linkState").textContent = "Il programma si è chiuso: riapri Avvia.bat e mi ricollego da solo."; };
+    feed.onerror = () => { $("linkState").textContent = "Il programma si è chiuso: riapri Avvia.bat e mi ricollego da solo."; $("linkChip").textContent = "Programma chiuso: riapri Avvia.bat"; $("linkChip").className = "linkchip"; };
   }
   link().catch(() => { /* pagina aperta senza il programma: resta la guida */ });
   // Cambiando modalita' a selezione aperta, il pannello si rifa' nell'altra forma.

@@ -171,7 +171,7 @@
     });
     $("planShop").lastElementChild.replaceChildren(...rows);
     const t = window.EloBuilds.meta;
-    $("shopText").textContent = `Da ${it(t.matches)} partite, minuto per minuto. Conta quanto si vince a parità di oro, non la percentuale grezza: gli oggetti comprati quando si è già avanti sembrano sempre fortissimi.${foes.length ? "" : " Con i nemici scritti gli oggetti di difesa si adattano."}`;
+    $("shopText").textContent = `Da ${it(t.matches)} partite, minuto per minuto. Conta quanto si vince a parità di oro, non la percentuale grezza: gli oggetti comprati quando si è già avanti sembrano sempre fortissimi.${foes.length ? "" : " Con i nemici scritti gli oggetti si adattano a chi avete davanti, corsia per corsia."}`;
   }
 
   /* ---------- i nemici, a mano o dal client ---------- */
