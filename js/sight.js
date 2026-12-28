@@ -1,8 +1,11 @@
 /*
- * Minimappa dallo schermo condiviso: spenta finche' non la accende chi gioca,
- * ogni volta. Dice dove si vedono i nemici che sono gia' sulla minimappa; quali
- * segnalare lo decidono js/alarm.js e js/panels.js.
- * Il browser chiede sempre il permesso e mostra che lo schermo e' condiviso.
+ * La minimappa: spenta finche' non la accende chi gioca, ogni volta. Dice dove si
+ * vedono i nemici che sono gia' sulla minimappa; quali segnalare lo decidono
+ * js/alarm.js e js/panels.js.
+ * Due strade. Con il programma su Windows si legge solo il quadrato della minimappa,
+ * senza condividere niente: Windows non disegna nessun bordo. Oppure si condivide lo
+ * schermo dal browser: il permesso lo chiede lui, e Windows 11 ci mette un bordo.
+ * In tutti e due i casi, finche' si guarda, nella pagina resta scritto.
  */
 {
   const { $, el, champs } = window.EloApp;
@@ -22,9 +25,14 @@
   let changed = () => {};
   let moved = () => {};
   let shared = () => {};
+  let glass = () => ({ can: false, on: false }); // la finestra in gioco: si puo' aprire, e' aperta
+  let wake = async () => false;                   // la apre, e dice se c'e' riuscita
+  let away = "";      // perche' la finestra in gioco adesso non risponde
   const fresh = window.EloEye.herald(); // se vale la pena dirlo a voce
   let spots = new Map(); // tutti i nemici: id -> { id, x, y, at }
   let box = null;        // dove sta la minimappa nello schermo condiviso
+  const bared = new Map(); // i segni da non disegnare per un momento, vedi eye-worker.js
+  let size = {};         // quanto e' grande lo schermo del gioco, senza condivisione
   let lay = null;        // la mappa di calore da disegnare sull'anteprima
 
   /* ---------- pannello: sempre gli stessi elementi, la partita si ridisegna attorno ---------- */
@@ -34,25 +42,28 @@
   view.setAttribute("aria-label", "La minimappa come la vede l'app");
   const line = el("p", { className: "fine" });
   line.setAttribute("role", "status");
-  const start = el("button", { type: "button", className: "ghost", textContent: "Guarda la minimappa", onclick: () => begin() });
+  const start = el("button", { type: "button", className: "ghost", textContent: "Guarda la minimappa", onclick: () => begin(glass().can) });
+  const other = el("button", { type: "button", className: "line", textContent: "Condividi tutto lo schermo", onclick: () => begin(false) });
   // Finche' lo schermo e' condiviso questa striscia resta in vista, anche a partita
   // finita, quando il pannello non c'e' piu'.
-  const bar = el("div", { className: "eyebar", hidden: true }, el("span", { textContent: "L'app sta guardando il tuo schermo." }),
+  const bar = el("div", { className: "eyebar", hidden: true }, el("span", { textContent: "L'app sta guardando la minimappa." }),
     el("button", { type: "button", className: "ghost", textContent: "Smetti di guardare", onclick: () => end() }));
   document.body.append(bar);
   // Senza una partita da seguire, dopo un po' si smette da soli.
   const IDLE = 5 * 60000;
   let idle = 0;
   const rest = () => { clearTimeout(idle); idle = track && !cast ? setTimeout(() => { end(); state = "rested"; draw(); }, IDLE) : 0; };
-  const byHand = el("button", { type: "button", className: "line", textContent: "Indica dov'è la minimappa", onclick: () => worker?.postMessage({ type: "still" }) });
+  const byHand = el("button", { type: "button", className: "line", textContent: "Indica dov'è la minimappa", onclick: () => worker?.postMessage({ type: track?.quiet ? "whole" : "still" }) });
   const save = el("button", { type: "button", className: "line", textContent: "Salva quello che vede", onclick: () => download() });
   const who = el("select", { onchange: () => { target = who.value; who.blur(); send(); } });
   const pick = el("label", { className: "eyewho" }, "Cerca", who);
-  const panel = el("div", { className: "eye" }, line, el("div", { className: "eyerow" }, view, el("div", {}, pick, byHand, save)), start);
+  const panel = el("div", { className: "eye" }, line, el("div", { className: "eyerow" }, view, el("div", {}, pick, byHand, save)), el("div", { className: "eyestart" }, start, other));
 
   const TEXT = {
-    off: "Se condividi lo schermo, l'app legge la minimappa e dice a voce dove si vede. Riot non l'ha approvata e potrebbe punire l'account: decidi tu, e provala prima in una partita personalizzata.",
+    off: "Dice a voce dove si vede il loro jungler e segna sulla mappa chi sparisce. Riot non l'ha approvata e potrebbe punire l'account: decidi tu, e provala prima in una partita personalizzata.",
     wait: "Scegli lo schermo intero dove giochi.",
+    waking: "Apro la finestra che legge la minimappa.",
+    noglass: "La finestra in gioco non si è aperta. Riprova, oppure condividi lo schermo.",
     search: "Cerco la minimappa. Nelle impostazioni video del gioco scegli Senza bordi.",
     blind: "In quel riquadro non riconosco i vostri campioni. Prova a indicarlo di nuovo.",
     idle: "Pronto: parte da solo quando comincia la partita.",
@@ -67,8 +78,9 @@
   };
   function draw() {
     const on = !!track;
-    line.textContent = state === "ok" ? `Minimappa trovata, riconosco ${info.known} dei vostri ${info.all}.${aside()}` : TEXT[state];
+    line.textContent = on && away ? (away === "behind" ? "Aspetto che la partita sia davanti." : "La finestra in gioco non risponde: controlla che Riquadri in gioco sia acceso.") : state === "ok" ? `Minimappa trovata, riconosco ${info.known} dei vostri ${info.all}.${aside()}` : TEXT[state] + (state === "off" && glass().can ? " Legge solo la minimappa, senza condividere lo schermo: per le clip serve condividerlo." : "");
     start.hidden = on;
+    other.hidden = on || !glass().can;
     bar.hidden = !on;
     view.parentElement.hidden = !on;
     view.hidden = state !== "ok";
@@ -79,21 +91,31 @@
 
   /* ---------- accendi e spegni ---------- */
 
-  async function begin() {
-    state = "wait";
+  async function begin(quiet) {
+    if (track) return;
+    away = "";
+    state = quiet ? "waking" : "wait";
     draw();
-    try {
+    if (quiet) {
+      if (!glass().on && !(await wake())) { state = "noglass"; return draw(); }
+      // Al posto dello schermo condiviso: la misura arriva con la prima immagine.
+      track = { quiet: true, stop() {}, getSettings: () => size };
+      size = {};
+    } else try {
       // Le clip vogliono piu' fotogrammi e l'audio del gioco: solo se sono accese.
       const clips = window.EloClips?.wants();
       const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: clips ? { ideal: 30, max: 30 } : { ideal: 5, max: 10 }, displaySurface: "monitor" }, audio: !!clips, systemAudio: clips ? "include" : "exclude", selfBrowserSurface: "exclude" });
       [track] = stream.getVideoTracks();
       shared(stream);
     } catch { state = "denied"; return draw(); }
-    track.onended = () => end();
+    if (!quiet) track.onended = () => end();
+    // Una pagina dietro alle altre il browser puo' addormentarla: con un blocco preso no.
+    else navigator.locks?.request("elo-rip-dur1-minimappa", () => new Promise((free) => { track.stop = free; })).catch(() => {});
     worker = new Worker("js/eye-worker.js");
     worker.onmessage = ({ data }) => heard(data);
     worker.onerror = () => { end(); state = "error"; draw(); };
-    if (window.MediaStreamTrackProcessor) {
+    if (quiet) worker.postMessage({ type: "pull" });
+    else if (window.MediaStreamTrackProcessor) {
       const stream = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable;
       worker.postMessage({ type: "stream", stream }, [stream]);
     } else {
@@ -101,7 +123,7 @@
       video.play();
       worker.postMessage({ type: "clock" });
     }
-    const box = savedBox();
+    const box = quiet ? null : savedBox();
     if (box) worker.postMessage({ type: "box", box });
     state = cast ? "search" : "idle";
     tell("Va bene, guardo la minimappa.");
@@ -129,6 +151,15 @@
     // Gli ultimi messaggi possono arrivare a partita gia' finita.
     if (!cast && /^(state|seen|gone|view|all)$/.test(m.type)) { m.view?.close(); return; }
     if (m.type === "state") { info = m; state = m.state; }
+    if (m.type === "away") away = m.how;
+    if (m.type === "doubt") { bared.set(m.id, Date.now() + 2000); moved(); return; }
+    // Senza condivisione il riquadro indicato a mano si puo' usare solo da qui.
+    if (m.type === "size") {
+      size = { width: m.w, height: m.h };
+      const mine = track?.quiet && savedBox();
+      if (mine) worker?.postMessage({ type: "box", box: mine });
+      return;
+    }
     if (m.type === "seen") {
       const before = now?.key;
       const news = fresh(m.id, m.spot, m.at);
@@ -220,14 +251,25 @@
     // L'ultima volta che si e' visto: { id, spot, at } con at in millisecondi.
     latest: () => latest,
     // tell: dirlo a voce; changed: il pannello va rifatto; moved: ci sono posizioni
-    // nuove; shared: lo schermo condiviso, o null quando si smette.
-    wire(hooks) { ({ tell, changed, moved = moved, shared = shared } = hooks); },
+    // nuove; shared: lo schermo condiviso, o null quando si smette; glass e wake: la
+    // finestra in gioco, che puo' leggere la minimappa senza condividere niente.
+    wire(hooks) { ({ tell, changed, moved = moved, shared = shared, glass = glass, wake = wake } = hooks); },
+    // Si puo' accendere: serve il programma, oppure un browser che condivide.
+    ready: () => glass().can || can,
     // Tutti i nemici visti, anche quelli che adesso non si vedono: [{ id, x, y, at }].
     all: () => [...spots.values()],
     box: () => (state === "ok" ? box : null),
     // Sull'anteprima: 0-255 per quadrato, dall'alto, oppure null.
     heat(v) { lay = v; },
-    share: () => begin(),
+    // I segni di chi non si vede piu': restituisce quelli da disegnare adesso.
+    marks(list) {
+      const now = Date.now();
+      const put = list.filter((m) => !(bared.get(m.id) > now));
+      worker?.postMessage({ type: "marks", marks: put.map(({ id, x, y }) => ({ id, x, y })) });
+      return put;
+    },
+    share: () => begin(false),
+    draw,
     active: () => !!track,
     // Chi c'e' in partita. Senza argomenti: partita finita.
     game(g) {

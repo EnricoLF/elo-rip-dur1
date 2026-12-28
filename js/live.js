@@ -219,7 +219,7 @@
       g.result ? (!demo && REVIEW.panel()) || "" : el("div", { className: "glance" },
         el("ul", { className: "tips" }, ...tips.map(card)),
         purchase(g, buys, trip, note, facing),
-        jungle ? tracker(jungle) : g.rift && EYE?.can && linked && !demo ? el("div", { className: "tracker" }, el("h3", { textContent: "Minimappa" }), EYE.panel) : ""),
+        jungle ? tracker(jungle) : g.rift && EYE?.ready() && linked && !demo ? el("div", { className: "tracker" }, el("h3", { textContent: "Minimappa" }), EYE.panel, lastSeen()) : ""),
       g.result ? "" : el("div", { className: "sides deck" }, VOICE.panel, flow(g, story)),
       el("div", { className: "match" }, g.result ? "" : mates(g, buys),
         el("div", {}, score, draft ? el("p", { className: "fine", textContent: `La draft dava ${Math.round(draft.p * 100)}%. Danni fisici: voi ${Math.round(us.phys * 100)}%, loro ${Math.round(them.phys * 100)}%.` }) : "")),
@@ -231,7 +231,7 @@
     if (!g.result && !demo && bot && aloud) toTeam(K.advise(g, us, them, chance, { stake: L.stake, jungle: K.hunt(g), trip: null }).tips);
     const others = g.us.players.filter((p) => p.id && p.id !== g.me?.id).map((p) => ({ id: p.id, best: buys.get(p.id)?.next[0] }));
     glassText = () => [OVER.blocks({ g, tips, trip, note, jungler: jungle && { name: jungle.p.name, text: nearby(jungle), seen: !!jungle.spot?.eye && !!EYE.now(), guess: likely(jungle) },
-      line: GOLD.line(gold), chance, foes: [...facing, ...PEOPLE.headline()], mates: others, plan: opened, answer: VOICE.block() }), OVER.tags(OVER.board(g), ALIGN.fit())];
+      line: GOLD.line(gold), chance, foes: [...facing, ...PEOPLE.headline().map((f) => ({ ...f, text: f.text[0].toLowerCase() + f.text.slice(1) }))], mates: others, plan: opened, answer: VOICE.block() }), OVER.tags(OVER.board(g), ALIGN.fit())];
     if (!demo) inGame(...glassText());
   }
   // Cosa scrivere sopra il gioco adesso: si rifa' anche quando risponde solo il coach.
@@ -293,7 +293,7 @@
     const cart = [...trip.buy.map((i) => ({ id: i, name: SHOP.item(i)[0] })), ...(trip.ward ? [trip.ward] : [])];
     const then = b.after[0];
     // Cosa cambia contro l'avversario di corsia, anche quando non cambia niente.
-    const why = [...(note ? [note] : []), ...SHOP.motives(best)];
+    const why = [...(note ? [note] : []), ...SHOP.motives(best, note)];
     return el("div", { className: "mine" }, ...head,
       el("div", { className: "goal" }, itemIcon(best.id), el("div", {}, el("b", { textContent: best.name }), el("span", { textContent: money }))),
       cart.length ? el("p", { className: "cart" }, el("span", { textContent: "Se torni adesso:" }), ...cart.map((x) => el("span", {}, itemIcon(x.id), x.name)), trip.quick ? el("span", {}, "oppure subito", itemIcon(trip.quick.id), trip.quick.name) : "") : "",
@@ -303,13 +303,20 @@
   // Chi avete davanti: di cosa vive, le sue statistiche di adesso, chi fa piu' danni.
   const about = (facing) => (facing.length ? el("details", { className: "facts" }, el("summary", { textContent: "Chi avete davanti" }), el("ul", {}, ...facing.map((x) => el("li", {}, el("b", { textContent: x.name }), `: ${x.text}.`)))) : "");
 
+  // Quanto e' avanti in oggetti su chi ha davanti; se e' poco, come va con i minion.
+  function versus(g, p) {
+    const foe = g.them.players.find((x) => x.role === p.role && x.id);
+    const n = foe ? OVER.spent(p) - OVER.spent(foe) : 0;
+    return Math.abs(n) < 300 ? pace(g, p) : `${R.num(Math.abs(n))} di oro ${n > 0 ? "avanti a" : "dietro a"} ${foe.name}`;
+  }
+
   // Gli altri quattro, in una riga a testa.
   function mates(g, buys) {
     const row = (p) => {
       const b = buys.get(p.id);
       const [best, alt] = b?.next || [];
       const text = best?.why.length ? upper(best.why[0]) + "." : alt ? `Oppure ${alt.name}.` : "";
-      return el("li", {}, champIcon(p.id), el("div", { className: "who" }, el("b", { textContent: p.name }), pace(g, p)),
+      return el("li", {}, champIcon(p.id), el("div", { className: "who" }, el("b", { textContent: p.name }), versus(g, p)),
         best ? itemIcon(best.id) : el("i"), el("div", {}, el("b", { textContent: best ? best.name : b ? "Inventario completo" : "Pochi dati" }), text ? el("span", { textContent: text }) : ""));
     };
     return el("div", { className: "buys" }, el("h3", { textContent: g.me ? "Cosa comprano gli altri" : "Prossimo acquisto" }), el("ul", {}, ...g.us.players.filter((p) => p.id && p.id !== g.me?.id).map(row)));
@@ -338,7 +345,14 @@
     return `${spot.eye ? spot.say : place}, ${ago < 60 ? `${Math.round(ago)} s` : K.mmss(ago)} fa`;
   }
 
+  // I cinque nemici: chi si vede adesso, e degli altri dove e quando l'ultima volta.
+  function lastSeen() {
+    const list = PANELS.foes();
+    return list.length ? el("ul", { className: "five" }, ...list.map((m) => el("li", { className: m.here ? "here" : "" }, champIcon(m.id), el("b", { textContent: m.name }), el("span", { textContent: m.text })))) : "";
+  }
+
   // Dove si e' visto il loro jungler, e tre bottoni per segnarlo al volo.
+
   function tracker(jungle) {
     const { p, spot, odds } = jungle;
     const pct = (v) => Math.round(v * 100) + "%";
@@ -354,7 +368,7 @@
     } });
     return el("div", { className: "tracker" }, el("h3", { textContent: "Il loro jungler" }),
       el("div", { className: "spotted" }, champIcon(p.id), el("div", {}, el("b", { textContent: p.name }), el("span", { textContent: text }))),
-      EYE?.can && linked && !demo ? EYE.panel : "", bar, el("div", { className: "marks" }, el("span", { textContent: "Visto in" }), ...K.PLACE.map((n, i) => press(i, n[0].toUpperCase() + n.slice(1)))));
+      EYE?.ready() && linked && !demo ? EYE.panel : "", demo ? "" : lastSeen(), bar, el("div", { className: "marks" }, el("span", { textContent: "Visto in" }), ...K.PLACE.map((n, i) => press(i, n[0].toUpperCase() + n.slice(1)))));
   }
 
   // Una partita nuova si riconosce dall'orologio che torna indietro. Se la squadra
@@ -422,6 +436,13 @@
     changed() { if (!demo && state?.game) render(); },
     moved() { PANELS.tick(); },
     shared(stream) { CLIPS.share(stream); if (!stream) PANELS.tick(); },
+    // La finestra in gioco sa leggere la minimappa da sola, senza condividere lo schermo.
+    glass: () => ({ can: linked && glass.can, on: wanted && glass.state === "on" }),
+    async wake() {
+      if (!wanted || glass.state !== "opening") await wantOverlay(true);
+      for (let i = 0; i < 40 && wanted && glass.state === "opening"; i++) { await new Promise((r) => setTimeout(r, 250)); await ask(); }
+      return wanted && glass.state === "on";
+    },
   });
   // La risposta del coach compare subito, senza aspettare la prossima lettura.
   VOICE.wire({ context: () => ctx, changed() { if (!demo && state?.game) inGame(...glassText()); } });
@@ -479,6 +500,7 @@
     $("overlayNote").classList.toggle("bad", on && !!glass.why);
     if ($("overlayNote").textContent !== note) $("overlayNote").textContent = note;
     $("overlayNote").hidden = !note;
+    EYE?.draw();
     if (glass.state === "opening") setTimeout(ask, 1000);
   }
   function wantOverlay(on) {

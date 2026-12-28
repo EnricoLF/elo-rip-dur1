@@ -95,7 +95,7 @@
       names.length ? { icons: pics(parts).slice(0, 4), text: `${whole ? "Poi" : "Ora"}: ${names.join(", ")}` } : "",
       trip.quick ? { icons: pics([trip.quick.id]), text: `Oppure subito ${trip.quick.name}` } : "",
       note ? `${note}.` : "",
-      ...SHOP.motives(goal).map((t) => upper(t) + "."),
+      ...SHOP.motives(goal, note).slice(0, 3).map((t) => upper(t) + "."),
       trip.alt ? { icons: pics([trip.alt.id]), text: `In alternativa ${SHOP.option(trip.alt)}` } : "",
       trip.side ? { icons: pics([trip.side.id]), text: SHOP.option(trip.side) } : "",
       trip.then ? { icons: pics([trip.then.id]), text: `Dopo: ${trip.then.name}` } : "",
@@ -134,12 +134,12 @@
       const buys = mates.filter((m) => m.best);
       if (buys.length) out.push({ pane: "squadra", tone: "", title: "Cosa comprano gli altri", lines: buys.map(({ id, best }) => ({ icons: [...(face(id) === null ? [] : [1000 + face(id)]), ...pics([best.id])], text: best.name })) });
     }
-    if (foes.length) out.push({ pane: "nemici", tone: "", title: "Chi avete davanti", lines: foes.map((f) => `${f.name}: ${f.text[0].toLowerCase()}${f.text.slice(1)}`) });
+    if (foes.length) out.push({ pane: "nemici", tone: "", title: "Chi avete davanti", lines: foes.map((f) => `${f.name}: ${f.text}`) });
     if (answer) out.push(answer);
     return out;
   }
 
-  const api = { blocks, board, tags, total };
+  const api = { blocks, board, tags, total, spent, face };
   if (node) module.exports = api;
   else root.EloOverlay = api;
 })(typeof window !== "undefined" ? window : this);

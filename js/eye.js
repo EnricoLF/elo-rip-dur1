@@ -215,6 +215,12 @@
   // Con lo stesso campione nelle due squadre il viso non basta: serve un anello
   // chiaramente rosso. Nel dubbio, per esempio con i colori per daltonici, si tace.
   const REDDISH = 0.2;
+  // C'e' un anello rosso attorno a questo punto (da 0 a 1), o a pochi punti da li'?
+  function near(rgba, x, y, d) {
+    const [px, py] = [Math.round(x * SIDE - 0.5), Math.round(y * SIDE - 0.5)];
+    for (let v = -6; v <= 6; v += 2) for (let u = -6; u <= 6; u += 2) if (ring(rgba, { px: px + u, py: py + v }, d) >= REDDISH) return true;
+    return false;
+  }
   const hostile = (rgba, d) => (p) => ring(rgba, p, d) >= REDDISH;
 
   /*
@@ -392,7 +398,7 @@
     return best;
   }
 
-  const api = { bare, ring, hostile, trust, SURE, AWAY, place, watcher, herald, measure, chart, locate, refine, luminance, SIDE, ICON, shrink, detail, template, model, find, at, corr };
+  const api = { bare, ring, near, hostile, trust, SURE, AWAY, place, watcher, herald, measure, chart, locate, refine, luminance, SIDE, ICON, shrink, detail, template, model, find, at, corr };
   if (typeof module !== "undefined") module.exports = api;
   else root.EloEye = api;
 })(typeof self !== "undefined" ? self : this);

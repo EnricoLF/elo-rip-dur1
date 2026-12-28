@@ -369,7 +369,7 @@
         ], `${j.name} colpisce presto: ward sul fiume`);
       } else if (min >= 4 && min < 14 && since > 150) add(38, "jg-lost", `Nessuno vede ${j.name} da un po'`, [
         "Chi è oltre metà corsia senza ward fa un passo indietro.",
-        "Appena lo vedete, segnatelo qui sotto: tutti sanno quale parte è libera.",
+        "Appena uno lo vede, lo dica: tutti sanno quale parte è libera.",
       ], `${j.name} non si vede da un po': un passo indietro`);
     }
 
@@ -415,7 +415,9 @@
       "Se non vedete dove sono, aspettate che si muovano loro.",
     ], "Da qui una morte può costare la partita");
 
-    add(30, `plan-${min < 14 ? "early" : min < 25 ? "mid" : "late"}-${Math.sign(state.step)}`, ...plan(min, state.step, us));
+    // Nei primi minuti il vantaggio e' solo quello della draft: niente da allargare.
+    const step = min < 4 ? 0 : state.step;
+    add(30, `plan-${min < 14 ? "early" : min < 25 ? "mid" : "late"}-${Math.sign(step)}`, ...plan(min, step, us));
     tips.sort((a, b) => b.weight - a.weight);
     return { state, tips: tips.slice(0, 4) };
   }

@@ -13,8 +13,12 @@
  *                  delle sue icone, chiusi da 0x1D; una riga che comincia con 0x1C
  *                  e' un grafico. "tags" sono le etichette sul tabellone.
  *   0x02           una prova: si vede subito, senza Tab e senza gioco
- *   0x03           la minimappa: dov'e', chi segnalare, la mappa di calore
+ *   0x03           la minimappa: dov'e', chi segnalare, la mappa di calore, chi non
+ *                  si vede piu' e da quanti secondi
  *   0x04           le scelte di chi gioca: tasto del coach e posto dei riquadri
+ *   0x05           leggi un pezzo dello schermo del gioco: solo se chi gioca ha scelto
+ *                  di guardare la minimappa cosi', e solo con il gioco davanti. E' una
+ *                  normale copia di quello che si vede, e va solo al programma.
  * Se il programma si chiude, il collegamento cade e si chiudono anche i riquadri.
  *
  * Su stdout scrive com'e' andata quando si preme Tab: "!vista", "!schermo" (il
@@ -74,6 +78,7 @@ public class EloOverlay
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr w, IntPtr dc);
     [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr w, IntPtr screen, ref PAIR at, ref PAIR size, IntPtr from, ref PAIR start, int key, ref BLEND blend, int flags);
     [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int fx, int fy, uint how);
     [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
     [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr thing);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr thing);
@@ -173,6 +178,8 @@ public class EloOverlay
     // Un'etichetta sul tabellone: una faccia, se c'e', e un numero.
     class Mark { public RectangleF Box; public string Text; public int Face = -1; public Color Ink; public float Size; }
     class Pulse { public int Kind; public float X, Y; }
+    // Chi non si vede piu': la faccia, l'ultimo posto, i secondi passati, se e' in base.
+    class Trail { public int Face, Ago; public float X, Y; public bool Home; }
 
     // Un riquadro: il suo posto e' in punti di uno schermo alto 1080, con x contato
     // dal centro. Finche' nessuno lo sposta sta in fila con gli altri: a sinistra se
@@ -220,6 +227,8 @@ public class EloOverlay
     Rectangle mini;
     int[] seen;                             // x, y, lato nello schermo condiviso, e la sua misura
     List<Pulse> pulses = new List<Pulse>();
+    List<Trail> trails = new List<Trail>();
+    int port;
     bool frame;
     int alarm = -1, glowing, heatForce, wait, lifts;
     string heat = "";
@@ -764,7 +773,8 @@ public class EloOverlay
     /*
      * Gli anelli stanno fuori dalle icone, e il calore e' sfumato e mai rosso: quello
      * che si disegna qui finisce anche nello schermo condiviso, e js/eye.js deve
-     * continuare a riconoscere le facce che ci sono sotto.
+     * continuare a riconoscere le facce che ci sono sotto. Per lo stesso motivo chi non
+     * si vede piu' e' in grigio, piu' piccolo e senza rosso: non deve sembrare vero.
      */
     void Minimap(bool on)
     {
@@ -772,7 +782,7 @@ public class EloOverlay
         int age = Environment.TickCount - glowing;
         bool lit = on && glow && alarm > 0 && age >= 0 && age < GLOW;
         if (lit) Edges(age); else edge.Drop();
-        if (!on || seen == null || pulses.Count == 0 && heat.Length == 0 && !frame && !editing) { map.Drop(); return; }
+        if (!on || seen == null || pulses.Count == 0 && trails.Count == 0 && heat.Length == 0 && !frame && !editing) { map.Drop(); return; }
         // Il calore sta fermo: si ridisegna di continuo solo se c'e' qualcosa che pulsa.
         if (map.Up && !mapStale && pulses.Count == 0 && !frame) return;
         if (seen[3] <= 0 || seen[4] <= 0 || seen[2] < 20) return;
@@ -785,6 +795,7 @@ public class EloOverlay
         {
             RectangleF area = new RectangleF(pad, pad, mini.Width, mini.Height);
             if (heat.Length > 0) Heat(g, area);
+            for (int i = trails.Count - 1; i >= 0; i--) Ghost(g, trails[i], area);
             double beat = Math.Sin(Environment.TickCount % 900 / 900.0 * 2 * Math.PI) / 2 + 0.5;
             foreach (Pulse p in pulses)
             {
@@ -802,6 +813,46 @@ public class EloOverlay
             map.Put(c, game.X + mini.X - pad, game.Y + mini.Y - pad, 255);
         }
         mapStale = false;
+    }
+
+    void Ghost(Graphics g, Trail t, RectangleF area)
+    {
+        float d = area.Width * 0.07f, x = area.X + t.X * area.Width, y = area.Y + t.Y * area.Height;
+        // Piu' passa il tempo, meno conta: sbiadisce fino a un certo punto.
+        float force = Math.Max(0.45f, 0.95f - t.Ago / 240f);
+        RectangleF room = new RectangleF(x - d / 2, y - d / 2, d, d);
+        int side = faces == null ? 0 : faces.Width / COLS;
+        if (side > 0 && t.Face >= 0 && (t.Face / COLS + 1) * side <= faces.Height)
+        {
+            GraphicsState old = g.Save();
+            using (GraphicsPath round = new GraphicsPath())
+            using (ImageAttributes gray = new ImageAttributes())
+            {
+                round.AddEllipse(room);
+                g.SetClip(round);
+                gray.SetColorMatrix(new ColorMatrix(new float[][] {
+                    new float[] { 0.3f, 0.3f, 0.3f, 0, 0 }, new float[] { 0.55f, 0.55f, 0.55f, 0, 0 }, new float[] { 0.15f, 0.15f, 0.15f, 0, 0 },
+                    new float[] { 0, 0, 0, force, 0 }, new float[] { 0.05f, 0.05f, 0.05f, 0, 1 } }));
+                g.DrawImage(faces, Rectangle.Round(room), t.Face % COLS * side, t.Face / COLS * side, side, side, GraphicsUnit.Pixel, gray);
+            }
+            g.Restore(old);
+        }
+        using (Pen ring = new Pen(Color.FromArgb((int)(255 * force), t.Home ? Color.FromArgb(90, 200, 255) : Color.FromArgb(205, 205, 205)), Math.Max(1, (t.Home ? 2.2f : 1.4f) * unit)))
+            g.DrawEllipse(ring, room);
+        // I secondi sotto l'icona, con il bordo scuro: si leggono su qualunque terreno.
+        string text = t.Ago < 60 ? t.Ago.ToString(CultureInfo.InvariantCulture) : t.Ago / 60 + ":" + (t.Ago % 60).ToString("00", CultureInfo.InvariantCulture);
+        float tall = Math.Max(11, 13.5f * unit);
+        using (GraphicsPath word = new GraphicsPath())
+        using (Font kind = new Font("Segoe UI", tall, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (StringFormat line = Middle())
+        using (Pen dark = new Pen(Color.FromArgb(230, 0, 0, 0), Math.Max(2, 3 * unit)))
+        using (SolidBrush ink = new SolidBrush(t.Home ? Color.FromArgb(150, 220, 255) : Color.White))
+        {
+            word.AddString(text, kind.FontFamily, (int)FontStyle.Bold, tall, new RectangleF(x - d * 1.5f, y + d * 0.42f, d * 3, tall * 1.4f), line);
+            dark.LineJoin = LineJoin.Round;
+            g.DrawPath(dark, word);
+            g.FillPath(ink, word);
+        }
     }
 
     const string STEPS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_";
@@ -860,6 +911,7 @@ public class EloOverlay
         char first = line.Length > 0 ? line[0] : ' ';
         if (first == '\x03') { TakeMap(line.Substring(1)); return; }
         if (first == '\x04') { TakeSetup(line.Substring(1)); return; }
+        if (first == '\x05') { Glance(Numbers(line.Substring(1), 5)); return; }
         trial = first == '\x02';
         if (trial) line = line.Substring(1);
         Dictionary<string, List<Block>> next = new Dictionary<string, List<Block>>();
@@ -907,6 +959,7 @@ public class EloOverlay
         string[] f = line.Split('\x1e');
         seen = f.Length >= 5 ? Numbers(f[0], 5) : null;
         pulses = new List<Pulse>();
+        trails = new List<Trail>();
         frame = false;
         heat = "";
         mapStale = true;
@@ -928,6 +981,78 @@ public class EloOverlay
         alarm = count;
         int cut = f[4].IndexOf(',');
         if (cut > 0) { heatForce = Math.Max(0, Math.Min(400, Number(f[4].Substring(0, cut)))); heat = f[4].Substring(cut + 1); }
+        if (f.Length > 5) foreach (string s in f[5].Split(';'))
+        {
+            int[] n = Numbers(s, 5);
+            if (n == null) continue;
+            Trail t = new Trail();
+            t.Face = n[0];
+            t.X = n[1] / 1000f;
+            t.Y = n[2] / 1000f;
+            t.Ago = Math.Max(0, n[3]);
+            t.Home = n[4] == 1;
+            trails.Add(t);
+        }
+    }
+
+    /*
+     * Una copia di un pezzo della finestra del gioco, per leggerci la minimappa senza
+     * condividere lo schermo. ask: il numero della richiesta, poi x, y, larghezza e
+     * altezza in decimillesimi della finestra. Se il gioco non e' davanti non si copia
+     * niente, e lo si dice con una risposta vuota.
+     */
+    void Glance(int[] ask)
+    {
+        if (ask == null) return;
+        IntPtr top = GetForegroundWindow();
+        RECT r;
+        byte[] body = new byte[0];
+        string at = "0,0,0,0,0,0";
+        if (IsGame(top) && GetWindowRect(top, out r) && r.R - r.L >= 200 && r.B - r.T >= 200)
+        {
+            int W = r.R - r.L, H = r.B - r.T;
+            Rectangle room = Rectangle.Intersect(new Rectangle(0, 0, W, H), new Rectangle((int)((long)W * ask[1] / 10000), (int)((long)H * ask[2] / 10000), (int)((long)W * ask[3] / 10000), (int)((long)H * ask[4] / 10000)));
+            if (room.Width >= 20 && room.Height >= 20)
+            {
+                using (Canvas c = new Canvas(room.Width, room.Height))
+                {
+                    IntPtr screen = GetDC(IntPtr.Zero), dc = CreateCompatibleDC(screen), old = SelectObject(dc, c.Handle);
+                    bool ok = BitBlt(dc, 0, 0, c.W, c.H, screen, r.L + room.X, r.T + room.Y, 0x00CC0020);
+                    SelectObject(dc, old);
+                    DeleteDC(dc);
+                    ReleaseDC(IntPtr.Zero, screen);
+                    if (ok)
+                    {
+                        body = new byte[c.W * c.H * 4];
+                        Marshal.Copy(c.Bits, body, 0, body.Length);
+                        at = string.Join(",", new string[] { "" + W, "" + H, "" + room.X, "" + room.Y, "" + c.W, "" + c.H });
+                    }
+                }
+            }
+        }
+        string head = "POST /overlay/picture?" + ask[0] + "," + at + " HTTP/1.0\r\nHost: 127.0.0.1:" + port + "\r\nContent-Length: " + body.Length + "\r\n\r\n";
+        ThreadPool.QueueUserWorkItem(delegate { Post(head, body); });
+    }
+    void Post(string head, byte[] body)
+    {
+        try
+        {
+            using (Socket line = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp))
+            {
+                line.SendTimeout = line.ReceiveTimeout = 2000;
+                line.Connect(new IPEndPoint(IPAddress.Loopback, port));
+                using (NetworkStream net = new NetworkStream(line))
+                {
+                    byte[] first = Encoding.ASCII.GetBytes(head);
+                    net.Write(first, 0, first.Length);
+                    net.Write(body, 0, body.Length);
+                    // La risposta non serve, ma chiudere prima taglierebbe l'invio.
+                    net.Read(new byte[256], 0, 256);
+                }
+            }
+        }
+        catch (IOException) { }
+        catch (SocketException) { }
     }
 
     void TakeSetup(string line)
@@ -982,7 +1107,15 @@ public class EloOverlay
     {
         // Senza questo, con lo zoom di Windows al 125% i riquadri finirebbero fuori posto.
         try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
+        // Un errore qui aprirebbe una finestra di Windows sopra la partita: meglio
+        // scriverlo e chiudersi, cosi' lo dice la pagina.
+        Application.ThreadException += delegate(object from, ThreadExceptionEventArgs e)
+        {
+            Console.Out.WriteLine((e.Exception.GetType().Name + ": " + e.Exception.Message).Replace("\r", " ").Replace("\n", " "));
+            Application.Exit();
+        };
         EloOverlay all = new EloOverlay(assets);
+        all.port = port;
         // Il programma parte nascosto, e Windows applica "nascosto" alla prima
         // richiesta di mostrare una finestra: meglio che sia questa.
         ShowWindow(all.board.Handle, 0);

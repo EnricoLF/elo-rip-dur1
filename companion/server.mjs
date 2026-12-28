@@ -182,6 +182,14 @@ async function posted(req, max = 24000) {
   return JSON.parse(text);
 }
 
+// Un'immagine grezza: al massimo uno schermo 4K intero.
+async function raw(req, max = 34e6) {
+  const parts = [];
+  let size = 0;
+  for await (const d of req) { size += d.length; if (size > max) throw new Error("troppo grande"); parts.push(d); }
+  return Buffer.concat(parts);
+}
+
 const LINE = (v, max) => String(v ?? "").replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, max);
 
 export function serve({ port, tries = 10, over = overlay(), full = async () => false, solo = async () => false, client = desk(async () => null) }) {
@@ -252,6 +260,13 @@ export function serve({ port, tries = 10, over = overlay(), full = async () => f
       res.writeHead(204).end();
       return;
     }
+    // Il pezzo di schermo che la pagina ha appena chiesto, dalla finestra in gioco.
+    if (req.method === "POST" && req.url.startsWith("/overlay/picture?")) {
+      if (site) { res.writeHead(403).end(); return; }
+      const [n, ...head] = req.url.slice(17).split(",").map(Number);
+      try { res.writeHead(over.picture(n, head, await raw(req)) ? 204 : 409).end(); } catch { res.writeHead(400).end(); }
+      return;
+    }
     if (req.method === "POST" && Object.hasOwn(POST, req.url)) {
       // Un altro sito aperto nel browser puo' mandare richieste qui, ma non puo'
       // togliere il suo indirizzo da Origin: si accetta solo la nostra pagina.
@@ -267,6 +282,15 @@ export function serve({ port, tries = 10, over = overlay(), full = async () => f
     if (path === "/live/hello") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end('{"app":"elo-rip-dur1"}'); return; }
     if (path === "/overlay") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(await glass()); return; }
     if (path === "/overlay/feed") { over.feed(res); return; }
+    // Solo la nostra pagina: 200 con l'immagine, 204 se il gioco non e' davanti.
+    if (path === "/overlay/look") {
+      if (!["same-origin", undefined].includes(req.headers["sec-fetch-site"])) { res.writeHead(403).end(); return; }
+      const got = await over.look(new URL(req.url, "http://x").search.slice(1).split(",").map(Number));
+      if (!got) { res.writeHead(503).end(); return; }
+      if (!got.body.length) { res.writeHead(204).end(); return; }
+      res.writeHead(200, { "content-type": "application/octet-stream", "cache-control": "no-store", "x-at": got.head.join() }).end(got.body);
+      return;
+    }
     if (Object.hasOwn(FEEDS, path)) {
       if (site) { res.writeHead(403).end(); return; }
       const [set, name] = FEEDS[path];

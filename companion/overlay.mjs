@@ -47,17 +47,20 @@ export function encode(blocks, tags = []) {
 
 /*
  * La minimappa: { box: { x, y, s, w, h }, pulses: [{ kind, x, y }], frame, alarm,
- * heat: { force, grid } }. box e' nello schermo condiviso, grande w x h; x e y dei
+ * marks: [{ icon, x, y, ago, home }], heat: { force, grid } }. box e' nello schermo condiviso, grande w x h; x e y dei
  * segnali vanno da 0 a 1; kind 0 pericolo, 1 roaming, 2 jungler; alarm cresce a ogni
- * pericolo nuovo; grid sono i caratteri di js/heat.js, un quadrato per riga.
+ * pericolo nuovo; marks: chi non si vede piu', con i secondi passati, home se e' in
+ * base; grid sono i caratteri di js/heat.js, un quadrato per riga.
  */
 export function encodeMap(m) {
   const b = m?.box;
   if (!b || ![b.x, b.y].every((n) => between(n, -100, 20000)) || !between(b.s, 20, 8000) || ![b.w, b.h].every((n) => between(n, 200, 20000))) return "\u0003";
   const pulses = list(m.pulses).filter((p) => p && between(p.kind, 0, 2) && [p.x, p.y].every((v) => v >= 0 && v <= 1)).slice(0, 5).map((p) => `${p.kind},${Math.round(p.x * 1000)},${Math.round(p.y * 1000)}`);
+  const marks = list(m.marks).filter((p) => p && between(p.icon, 0, 999) && [p.x, p.y].every((v) => v >= 0 && v <= 1) && p.ago >= 0).slice(0, 5)
+    .map((p) => [p.icon, Math.round(p.x * 1000), Math.round(p.y * 1000), Math.min(5999, Math.round(p.ago)), p.home ? 1 : 0].join());
   const h = m.heat;
   const heat = h && between(h.force, 1, 400) && /^[\w-]{16,900}$/.test(h.grid) ? `${h.force},${h.grid}` : "";
-  return "\u0003" + [`${b.x},${b.y},${b.s},${b.w},${b.h}`, pulses.join(";"), m.frame ? 1 : 0, between(m.alarm, 0, 1e6) ? m.alarm : 0, heat].join("\u001e");
+  return "\u0003" + [`${b.x},${b.y},${b.s},${b.w},${b.h}`, pulses.join(";"), m.frame ? 1 : 0, between(m.alarm, 0, 1e6) ? m.alarm : 0, heat, marks.join(";")].join("\u001e");
 }
 
 /*
@@ -102,6 +105,8 @@ export function overlay({ can = process.platform === "win32", launch = windows, 
   let why = "";
   let seen = "";
   let trial = null;
+  let turn = 0;       // l'ultima richiesta di guardare lo schermo, e chi la aspetta
+  let waiting = null;
   const write = (line) => { for (const f of feeds) f.write(line + "\n"); };
   // La finestra scrive "!" e una parola quando si preme Tab. Il resto e' un errore.
   function hear(line) {
@@ -114,12 +119,21 @@ export function overlay({ can = process.platform === "win32", launch = windows, 
     if (next !== why || open !== seen) { why = next; seen = open; log(why || seen); }
     return "";
   }
+  function answer(n, picture) {
+    if (!waiting || n !== turn) return false;
+    const { done, timer } = waiting;
+    waiting = null;
+    clearTimeout(timer);
+    done(picture);
+    return true;
+  }
   function stop() {
     const old = child;
     child = null;
     state = "off";
     text = map = "";
     why = seen = "";
+    answer(turn, null);
     clearTimeout(trial);
     trial = null;
     for (const f of feeds) f.end();
@@ -175,6 +189,28 @@ export function overlay({ can = process.platform === "win32", launch = windows, 
       if (!child || next === (map || "\u0003")) return;
       map = next;
       write(map);
+    },
+    /*
+     * Un pezzo dello schermo del gioco: r = [x, y, larghezza, altezza] in decimillesimi
+     * della finestra. Si fa solo quando la pagina lo chiede, una volta per richiesta.
+     * Restituisce { head: [W, H, x, y, w, h], body }, vuoto se il gioco non e' davanti,
+     * oppure null se la finestra non risponde.
+     */
+    look(r) {
+      if (!child || state !== "on" || r.length !== 4 || !r.every((n) => between(n, 0, 10000))) return Promise.resolve(null);
+      answer(turn, null);
+      turn = (turn % 1e6) + 1;
+      const n = turn;
+      return new Promise((done) => {
+        waiting = { done, timer: setTimeout(() => answer(n, null), 2500) };
+        write("\u0005" + [n, ...r]);
+      });
+    },
+    // La risposta della finestra. Vale solo per l'ultima richiesta, e con le misure giuste.
+    picture(n, head, body) {
+      const [W, H, x, y, w, h] = head;
+      const fine = body.length ? head.length === 6 && head.every((v) => between(v, 0, 20000)) && x + w <= W && y + h <= H && body.length === w * h * 4 : true;
+      return fine && answer(n, { head, body });
     },
     setup(c) {
       const next = encodeSetup(c);

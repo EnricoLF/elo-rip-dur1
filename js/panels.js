@@ -8,6 +8,7 @@
   const EYE = window.EloSight;
   const A = window.EloAlarm;
   const H = window.EloHeat;
+  const T = window.EloTrace;
   const KEEP = "elo-riquadri";
 
   // id, nome, quando si vede (0 mai, 1 con Tab, 2 sempre) e in quale fila: 0 a sinistra, 1 a destra.
@@ -20,7 +21,7 @@
   const fresh = () => ({
     key: 46,
     panes: Object.fromEntries(PANES.map(([id, , mode, side]) => [id, { mode, moved: false, x: side, y: 0, w: 356 }])),
-    on: { danger: true, roam: true, jungle: true, icon: true, frame: true, edge: true, sound: false, voice: true, heat: false }, force: 100,
+    on: { danger: true, roam: true, jungle: true, icon: true, frame: true, last: true, edge: true, sound: false, voice: true, heat: false }, force: 100,
   });
   let cfg = fresh();
   try {
@@ -66,6 +67,8 @@
   let calm = null;            // la mappa di calore di adesso, per non rifarla sempre
   let lastSeen = null;        // da dove far partire il jungler: { x, y, at }
   let grave = false;
+  let trace = T.fresh();      // dove si e' visto l'ultima volta ognuno
+  let lost = [];
   const alpha = (grid, force) => Uint8ClampedArray.from(grid, (c) => Math.min(200, (H.ABC.indexOf(c) * force) / 40));
 
   // Dove puo' essere il loro jungler: solo se adesso non si vede e non e' a terra.
@@ -90,11 +93,14 @@
     const time = game.g.time + (now - game.at) / 1000;
     const g = { ...game.g, time };
     const role = new Map(g.them.players.map((p) => [p.id, p.role]));
-    const out = A.step(state, { g, spots: EYE.all().map((s) => ({ ...s, role: role.get(s.id) })), now, on: cfg.on });
+    const spots = EYE.all().map((s) => ({ ...s, role: role.get(s.id) }));
+    const out = A.step(state, { g, spots, now, on: cfg.on });
+    lost = T.step(trace, { g, spots, now });
+    const marks = EYE.marks(cfg.on.last ? T.spread(lost) : []).map((m) => ({ icon: window.EloOverlay.face(m.id), x: m.x, y: m.y, ago: m.ago, home: !!m.home }));
     if (cfg.on.sound && out.news.some((n) => n.kind === "danger")) beep();
     const grid = heat(g, time, now);
     EYE.heat(grid && alpha(grid, cfg.force));
-    hooks.map({ box, pulses: cfg.on.icon ? out.pulses : [], frame: out.frame && cfg.on.frame, alarm: out.alarm, heat: grid ? { force: cfg.force, grid } : null });
+    hooks.map({ box, pulses: cfg.on.icon ? out.pulses : [], frame: out.frame && cfg.on.frame, alarm: out.alarm, marks, heat: grid ? { force: cfg.force, grid } : null });
   }
   setInterval(() => { if (game) tick(); }, 1000);
 
@@ -147,7 +153,8 @@
         check("danger", "Pericolo in corsia", "Un nemico arriva vicino alla tua corsia, finché la loro torre esterna è in piedi."),
         check("roam", "Nemici in giro", "Un nemico di corsia si vede lontano dalla sua, nei primi quindici minuti."),
         check("jungle", "Il loro jungler", "Un segnale sulla sua icona ogni volta che si vede."),
-        check("voice", "Jungler a voce", "Dice dove si vede, quando compare o cambia zona.")),
+        check("voice", "Jungler a voce", "Lo dice la prima volta che si vede, poi solo dopo trenta secondi senza vederlo."),
+        check("last", "Ultimo avvistamento", "Chi sparisce resta sulla minimappa, in grigio, dove si è visto l'ultima volta, con i secondi passati. Bordo azzurro se si sa che è in base.")),
       el("div", {}, el("h3", { textContent: "Come avvisa" }),
         check("icon", "Anello sull'icona", "Rosso per il pericolo, arancio per chi gira, viola per il jungler."),
         check("frame", "Cornice della minimappa", "Pulsa finché c'è un pericolo."),
@@ -168,10 +175,16 @@
     keys(list) { if (JSON.stringify(list) !== JSON.stringify(keys)) { keys = list || {}; if ($("prefs")) $("prefs").hidden = false; draw(); } },
     key: () => keys[cfg.key] || "",
     on: (name) => cfg.on[name],
+    // I loro cinque, nell'ordine dei ruoli: { id, name, here, text }. here: si vede adesso.
+    foes: () => (!game || !EYE.box() ? [] : game.g.them.players.filter((p) => p.id).map((p) => {
+      const m = lost.find((x) => x.id === p.id);
+      const s = !m && !p.dead && EYE.all().find((x) => x.id === p.id);
+      return { id: p.id, name: p.name, here: !!s, text: p.dead ? `a terra per ${Math.round(p.back)} s` : m ? T.line(m) : s ? `adesso ${window.EloEye.place(s.x, s.y, game.g.blue).say}` : "non ancora visto" };
+    })),
     // Una lettura della partita, oppure null quando finisce.
     game(g) {
       const again = !g || !game || g.time < game.g.time - 30;
-      if (again) { state.told.clear(); state.roamed.clear(); lastSeen = calm = null; grave = false; }
+      if (again) { state.told.clear(); state.roamed.clear(); lastSeen = calm = null; grave = false; trace = T.fresh(); lost = []; }
       const had = !!game;
       game = g && !g.result ? { g, at: Date.now() } : null;
       if (game || had) tick();

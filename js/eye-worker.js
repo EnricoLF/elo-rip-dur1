@@ -1,7 +1,9 @@
 /*
- * Guarda la minimappa dallo schermo condiviso, senza fermare la pagina.
- * Riceve le immagini da js/sight.js e risponde solo con quello che ha visto:
- * le immagini non escono da qui, tranne l'anteprima da mostrare nella pagina.
+ * Guarda la minimappa, senza fermare la pagina. Le immagini arrivano dallo schermo
+ * condiviso, da js/sight.js, oppure le chiede da solo al programma su questo PC, che
+ * copia solo il pezzo di gioco che serve (companion/Overlay.cs, Glance).
+ * Risponde solo con quello che ha visto: le immagini non escono da qui, tranne
+ * l'anteprima da mostrare nella pagina.
  */
 importScripts("eye.js", "mapicons.js");
 const E = self.EloEye;
@@ -19,10 +21,18 @@ let size = 0;
 let box = null;   // { x, y, s } nello schermo
 let hand = false; // riquadro indicato a mano
 let watch = {};     // un osservatore per ogni nemico, vedi E.watcher
+/*
+ * I segni di chi non si vede piu' li disegniamo noi, e finiscono nell'immagine: vicino
+ * al suo segno un campione non si considera visto. Se pero' li' c'e' un anello rosso,
+ * sotto potrebbe esserci davvero: la pagina toglie il segno per un momento e si guarda.
+ */
+let ghosts = new Map();   // id -> { x, y, off }: off, da quando non e' piu' disegnato
+let doubts = new Map();   // id -> { x, y, at }: i segni tolti per guardarci sotto
+const own = (id, hit, now) => { const g = ghosts.get(id); return !!g && (!g.off || now - g.off < 600) && Math.hypot(g.x - hit.x, g.y - hit.y) < 0.045; };
 let turn = 0;       // a chi tocca essere cercato su tutta la mappa
 let told = "";
 let alive = false;
-let last = { look: 0, check: 0, search: 0, view: 0 };
+let last = { look: 0, check: 0, search: 0, view: 0, all: 0 };
 let status = "";
 let bad = 0;
 
@@ -103,11 +113,19 @@ function look(now) {
    */
   const rest = cast.all ? cast.foes.filter((id) => id !== cast.target && I.of[id]) : [];
   const lost = rest.filter((id) => !watch[id]?.seen);
+  for (const [id, g] of ghosts) {
+    if (g.off || now - (doubts.get(id)?.at ?? -1e9) < 4000 || !E.near(rgba, g.x, g.y, size)) continue;
+    if ([cast.target, ...rest].some((x) => watch[x]?.seen && Math.hypot(watch[x].seen.x - g.x, watch[x].seen.y - g.y) < 0.06)) continue;
+    doubts.set(id, { x: g.x, y: g.y, at: now });
+    postMessage({ type: "doubt", id });
+  }
   const extra = lost[turn++ % (lost.length || 1)];
   for (const id of [cast.target, ...rest]) {
     const w = (watch[id] ||= E.watcher(cast.blue));
-    if (id !== cast.target && id !== extra && !w.seen) continue;
-    const hit = spotted(id, w.seen, rgba, img, id === cast.target || id === extra);
+    const under = !w.seen && now - (doubts.get(id)?.at ?? -1e9) < 2000 ? doubts.get(id) : null;
+    if (id !== cast.target && id !== extra && !w.seen && !under) continue;
+    let hit = spotted(id, w.seen || under, rgba, img, id === cast.target || id === extra);
+    if (hit && own(id, hit, now)) hit = null;
     const was = !!w.seen;
     const out = w.step(now, hit && { x: hit.x, y: hit.y, score: hit.trust });
     w.seen = out.seen;
@@ -119,7 +137,9 @@ function look(now) {
   // Dove sta la minimappa nello schermo serve ai segnali sopra il gioco.
   const { width: w, height: h } = frame.canvas;
   const all = { type: "all", spots, box: { x: Math.round(box.x), y: Math.round(box.y), s: Math.round(box.s), w, h } };
-  if (spots.length || told !== "") { told = spots.length ? "si" : ""; postMessage(all); }
+  // Una volta al secondo anche senza nessuno: chi e' sparito ha i secondi che passano.
+  if (spots.length || told !== "" || now - last.all > 900) {
+    last.all = now; told = spots.length ? "si" : ""; postMessage(all); }
   if (now - last.view > 900) {
     last.view = now;
     createImageBitmap(small.canvas).then((view) => postMessage({ type: "view", view, spot: watch[cast.target].seen, box: all.box }, [view]));
@@ -140,14 +160,63 @@ function spotted(id, seen, rgba, img, wide) {
   return hit || null;
 }
 
-function take(pic, w, h) {
+// Un'altra misura dello schermo: la minimappa va ritrovata.
+function size0(w, h) {
   if (!frame) frame = canvas(w, h);
   if (frame.canvas.width !== w || frame.canvas.height !== h) { Object.assign(frame.canvas, { width: w, height: h }); size = 0; if (!hand) box = null; }
+  if (told0 !== `${w}x${h}`) { told0 = `${w}x${h}`; postMessage({ type: "size", w, h }); }
+}
+let told0 = "";
+function take(pic, w, h) {
+  size0(w, h);
   frame.drawImage(pic, 0, 0, w, h);
 }
 function arrived(pic, w, h) {
   const now = performance.now();
   if (now - last.look >= EVERY && cast) { last.look = now; take(pic, w, h); pic.close(); try { look(now); } catch (e) { postMessage({ type: "error", text: String(e.message || e) }); } } else pic.close();
+}
+
+/*
+ * Senza condivisione: si chiede al programma solo la minimappa, oppure l'angolo in
+ * basso a destra finche' non la si trova. Una richiesta alla volta, e nessuna se non
+ * c'e' una partita da seguire. whole: una volta sola tutto lo schermo, per indicarla.
+ */
+let whole = false;
+let away = "";
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const parts = (W, H, x, y, w, h) => [x / W, y / H, w / W, h / H].map((v) => Math.min(10000, Math.max(0, Math.round(v * 10000))));
+function room() {
+  if (whole) return [0, 0, 10000, 10000];
+  const { width: W, height: H } = frame?.canvas || { width: 16, height: 9 };
+  if (!box || !frame) { const s = 0.6 * H; return parts(W, H, W - s, H - s, s, s); }
+  const x = Math.max(0, box.x - box.s * 0.2);
+  const y = Math.max(0, box.y - box.s * 0.2);
+  return parts(W, H, x, y, Math.min(W - x, box.s * 1.4), Math.min(H - y, box.s * 1.4));
+}
+async function pull() {
+  alive = true;
+  while (alive) {
+    const from = performance.now();
+    if (cast || whole) {
+      let how = "shut";
+      try {
+        const res = await fetch("/overlay/look?" + room());
+        how = res.status === 200 ? "" : res.status === 204 ? "behind" : "shut";
+        if (!how) {
+          const [W, H, x, y, w, h] = res.headers.get("x-at").split(",").map(Number);
+          const px = new Uint8ClampedArray(await res.arrayBuffer());
+          // Windows scrive blu, verde, rosso.
+          for (let i = 0; i < px.length; i += 4) { const b = px[i]; px[i] = px[i + 2]; px[i + 2] = b; px[i + 3] = 255; }
+          size0(W, H);
+          frame.putImageData(new ImageData(px, w, h), x, y);
+          if (whole) { whole = false; createImageBitmap(frame.canvas).then((still) => postMessage({ type: "still", still }, [still])); }
+          look(performance.now());
+        }
+      } catch (e) { how = "shut"; }
+      if (how !== away) { away = how; postMessage({ type: "away", how }); }
+    }
+    await wait(Math.max(40, (away ? 1000 : size ? EVERY : 1000) - (performance.now() - from)));
+  }
 }
 
 async function follow(stream) {
@@ -164,6 +233,7 @@ async function follow(stream) {
 self.onmessage = async ({ data }) => {
   if (!art && data.type !== "stop") await (load.once ||= load());
   if (data.type === "stream") follow(data.stream);
+  if (data.type === "pull") pull();
   // Per i browser che non danno le immagini una per una, le manda la pagina.
   if (data.type === "clock") setInterval(() => postMessage({ type: "tick" }), EVERY);
   if (data.type === "picture") arrived(data.picture, data.picture.width, data.picture.height);
@@ -172,7 +242,13 @@ self.onmessage = async ({ data }) => {
     const fresh = JSON.stringify(data.cast) !== JSON.stringify(cast);
     if (fresh) { const same = cast && cast.ours.join() === data.cast.ours.join(); cast = data.cast; if (!same) { size = 0; last.search = 0; } models = {}; watch = {}; }
   }
+  if (data.type === "marks") {
+    const now = performance.now();
+    for (const [id, g] of ghosts) if (!data.marks.some((m) => m.id === id)) { g.off ||= now; if (now - g.off > 600) ghosts.delete(id); }
+    for (const m of data.marks) ghosts.set(m.id, { x: m.x, y: m.y, off: 0 });
+  }
   if (data.type === "box") { hand = !!data.box; box = data.box; size = 0; last.search = 0; }
+  if (data.type === "whole") whole = true;
   if (data.type === "still" && frame) createImageBitmap(frame.canvas).then((still) => postMessage({ type: "still", still }, [still]));
   if (data.type === "stop") { alive = false; self.close(); }
 };

@@ -266,6 +266,7 @@
     const old = item(keep)[0];
     if (best.turn?.own.length) return `Prima era ${old}: ora hai ${names(best.turn.own).join(" e ")}, che serve per ${best.name}`;
     if (boots) return `Prima era ${old}: a questo minuto di solito gli stivali ci sono già`;
+    if (!best.main && best.why[0]) return `Prima era ${old}, ora ${option(best)}`;
     if (best.turn) return `Prima era ${old}, ora ${best.name}: ${best.why[0] || "contro gli oggetti che hanno adesso rende di più"}`;
     return bag.some((i) => CLASH.get(keep)?.has(i)) ? `Prima era ${old}: non va insieme a quello che hai` : `Prima era ${old}: a questo punto della partita di solito si compra ${best.name}`;
   }
@@ -454,7 +455,8 @@
   }
 
   // Tutti i motivi di un consiglio, anche quello che dice che la corsia non cambia niente.
-  const motives = (b) => (b?.shift && !b.why.some((t) => t.startsWith("contro ")) ? [...b.why, b.shift] : b?.why || []);
+  // note: la frase appena detta sul cambio di obiettivo; quello che c'e' gia' li' non si ripete.
+  const motives = (b, note = "") => (b?.shift && !b.why.some((t) => t.startsWith("contro ")) ? [...b.why, b.shift] : b?.why || []).filter((t) => !note.includes(t));
 
   // "X", oppure "X, situazionale: perche'": per dire in una riga anche le altre strade.
   const option = (r) => (!r ? "" : r.main || !r.why?.length ? r.name : `${r.name}, ${r.why[0]}`);

@@ -174,9 +174,12 @@ test("la minimappa per la finestra: solo posti e numeri sensati", async () => {
   const { encodeMap } = await load();
   const box = { x: 1622, y: 781, s: 290, w: 1920, h: 1080 };
   const grid = "0Zz_-".repeat(80);
-  assert.equal(encodeMap({ box, pulses: [{ kind: 0, x: 0.5294, y: 0.52 }, { kind: 9, x: 0, y: 0 }, { kind: 1, x: 2, y: 0 }], frame: true, alarm: 3, heat: { force: 150, grid } }), `\u00031622,781,290,1920,1080\u001e0,529,520\u001e1\u001e3\u001e150,${grid}`);
-  assert.equal(encodeMap({ box, pulses: "no", alarm: -1, heat: { force: 900, grid } }), "\u00031622,781,290,1920,1080\u001e\u001e0\u001e0\u001e");
-  assert.equal(encodeMap({ box, heat: { force: 100, grid: grid + "\n" } }).split("\u001e").at(-1), "");
+  assert.equal(encodeMap({ box, pulses: [{ kind: 0, x: 0.5294, y: 0.52 }, { kind: 9, x: 0, y: 0 }, { kind: 1, x: 2, y: 0 }], frame: true, alarm: 3, heat: { force: 150, grid } }), `\u00031622,781,290,1920,1080\u001e0,529,520\u001e1\u001e3\u001e150,${grid}\u001e`);
+  assert.equal(encodeMap({ box, pulses: "no", alarm: -1, heat: { force: 900, grid } }), "\u00031622,781,290,1920,1080\u001e\u001e0\u001e0\u001e\u001e");
+  // Chi non si vede piu': faccia, posto, secondi, se e' in base. Quello che non torna si salta.
+  const marks = [{ icon: 151, x: 0.6154, y: 0.302, ago: 7.8, home: false }, { icon: 167, x: 0.93, y: 0.07, ago: 9999, home: true }, { icon: -1, x: 0, y: 0, ago: 1 }, { icon: 1, x: 2, y: 0, ago: 1 }, { icon: 1, x: 0, y: 0 }, null];
+  assert.equal(encodeMap({ box, marks }).split("\u001e").at(-1), "151,615,302,8,0;167,930,70,5999,1");
+  assert.equal(encodeMap({ box, heat: { force: 100, grid: grid + "\n" } }).split("\u001e").at(-2), "");
   for (const b of [null, { ...box, s: 1e6 }, { ...box, x: "1" }, { ...box, w: 0 }]) assert.equal(encodeMap({ box: b }), "\u0003");
 });
 
@@ -232,6 +235,44 @@ test("chiusa la pagina, i consigli vecchi non restano sullo schermo", async () =
     live.destroy();
     await until(() => w.lines.length === 2);
     assert.deepEqual(w.lines, ["consigli/\u001fBarone", ""]);
+  } finally { s.page.close(); }
+});
+
+test("un pezzo di schermo si legge solo se la pagina lo chiede, e solo da qui", async () => {
+  const { serve, overlay } = await load();
+  const s = await stage(serve, overlay);
+  const look = (q = "5000,5000,5000,5000", headers = {}) => fetch(`${s.page.url}overlay/look?${q}`, { headers });
+  const give = (q, body, headers = {}) => fetch(`${s.page.url}overlay/picture?${q}`, { method: "POST", body, headers });
+  try {
+    // Senza la finestra non c'e' niente da leggere.
+    assert.equal((await look()).status, 503);
+    await s.post({ on: true });
+    const w = s.open();
+    await until(() => s.over.state === "on");
+    const asked = () => w.lines.filter((l) => l[0] === "\u0005").at(-1)?.slice(1);
+    const first = look();
+    await until(() => asked());
+    assert.equal(asked(), "1,5000,5000,5000,5000");
+    const px = Buffer.alloc(4 * 2 * 4, 7);
+    // Misure che non tornano, o la risposta a un'altra domanda: si buttano.
+    assert.equal((await give("1,1920,1080,960,540,9,9", px)).status, 409);
+    assert.equal((await give("7,1920,1080,960,540,4,2", px)).status, 409);
+    assert.equal((await give("1,1920,1080,960,540,4,2", px, { origin: "https://altro.example" })).status, 403);
+    assert.equal((await give("1,1920,1080,960,540,4,2", px)).status, 204);
+    const got = await first;
+    assert.deepEqual([got.status, got.headers.get("x-at")], [200, "1920,1080,960,540,4,2"]);
+    assert.deepEqual(Buffer.from(await got.arrayBuffer()), px);
+    // Non chiesta: non serve a nessuno.
+    assert.equal((await give("1,1920,1080,960,540,4,2", px)).status, 409);
+    // Il gioco non e' davanti: risposta vuota.
+    const second = look();
+    await until(() => asked().startsWith("2,"));
+    assert.equal((await give("2,0,0,0,0,0,0", "")).status, 204);
+    assert.equal((await second).status, 204);
+    // Un altro sito non puo' guardare, e i numeri strani non arrivano alla finestra.
+    assert.equal((await look(undefined, { "sec-fetch-site": "cross-site" })).status, 403);
+    for (const q of ["1,2,3", "-1,0,1,1", "0,0,1,99999", "a,b,c,d", ""]) assert.equal((await look(q)).status, 503);
+    assert.equal(asked()[0], "2");
   } finally { s.page.close(); }
 });
 
@@ -395,7 +436,12 @@ test("i file per Windows sono in ASCII e non toccano il gioco", () => {
   // PowerShell 5 legge i file senza BOM nella codifica del PC: un accento si romperebbe.
   for (const f of ["Overlay.cs", "overlay.ps1"]) assert.doesNotMatch(fs.readFileSync(path.join(dir, f), "utf8"), /[^\x00-\x7f]/, f);
   const used = [...fs.readFileSync(path.join(dir, "Overlay.cs"), "utf8").matchAll(/static extern \S+ (\w+)\(/g)].map((m) => m[1]).sort();
-  // Finestre proprie, disegno, e lo stato dei tasti: niente processi, memoria o clic finti.
-  assert.deepEqual(used, ["CreateCompatibleDC", "CreateDIBSection", "DeleteDC", "DeleteObject", "GetAsyncKeyState", "GetClassNameW", "GetDC", "GetDesktopWindow", "GetForegroundWindow", "GetWindow", "GetWindowLongW", "GetWindowRect", "GetWindowTextW",
+  // Finestre proprie, disegno, lo stato dei tasti e la copia di quello che si vede:
+  // niente processi, memoria, clic finti, e niente per nascondersi da chi registra.
+  assert.deepEqual(used, ["BitBlt", "CreateCompatibleDC", "CreateDIBSection", "DeleteDC", "DeleteObject", "GetAsyncKeyState", "GetClassNameW", "GetDC", "GetDesktopWindow", "GetForegroundWindow", "GetWindow", "GetWindowLongW", "GetWindowRect", "GetWindowTextW",
     "ReleaseDC", "SHQueryUserNotificationState", "SelectObject", "SetThreadDpiAwarenessContext", "SetWindowLongW", "SetWindowPos", "ShowWindow", "UpdateLayeredWindow"]);
+  // Lo schermo si copia in un posto solo, su richiesta e con la partita davanti.
+  const code = fs.readFileSync(path.join(dir, "Overlay.cs"), "utf8");
+  assert.equal(code.split("BitBlt(").length - 1, 2);
+  assert.match(code, /void Glance\(int\[\] ask\)[^]*?if \(IsGame\(top\)[^]*?BitBlt\(/);
 });
