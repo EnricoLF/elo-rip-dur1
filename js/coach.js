@@ -75,7 +75,8 @@
     };
     const other = (s) => (s === us ? them : us);
     for (const s of [us, them]) {
-      Object.assign(s, { towers: 0, dragons: 0, baron: -1, elder: -1, herald: -1, open: new Map() });
+      // outer: le corsie dove ha gia' perso la torre esterna.
+      Object.assign(s, { towers: 0, dragons: 0, baron: -1, elder: -1, herald: -1, open: new Map(), outer: new Set() });
       s.kills = s.players.reduce((n, p) => n + p.k, 0);
       s.cs = s.players.reduce((n, p) => n + p.cs, 0);
       s.level = s.players.length ? s.players.reduce((n, p) => n + p.level, 0) / s.players.length : 0;
@@ -91,14 +92,31 @@
     // Gli obiettivi presi, in ordine: { t, side, what }.
     const log = [];
     const mark = (side, what, e) => { if (side) log.push({ t: Math.round(e.EventTime), side: side === us ? "us" : "them", what }); };
+    // Le uccisioni, { t, side, by, on }, e le giocate di chi guarda, { t, kind }.
+    const frags = [];
+    const feats = [];
+    const self = meRaw ? seat.get(labels(meRaw)[0]) : null;
     for (const e of raw.events?.Events || []) {
       const by = owner.get(bare(e.KillerName)) || (e.Assisters || []).map((n) => owner.get(bare(n))).find(Boolean) || null;
       const there = where(e, seat, hunter);
       if (there && e.EventTime >= (spot?.t ?? 0)) spot = { ...there, t: e.EventTime };
+      const killer = seat.get(bare(e.KillerName)) || null;
+      if (killer && killer === self) {
+        if (/^(Dragon|Baron|Herald)Kill$/.test(e.EventName) && /^true$/i.test(e.Stolen)) feats.push({ t: e.EventTime, kind: "furto" });
+        if (e.EventName === "Multikill" && e.KillStreak >= 4) feats.push({ t: e.EventTime, kind: e.KillStreak >= 5 ? "penta" : "quadra", n: e.KillStreak });
+        if (e.EventName === "ChampionKill" && !(e.Assisters || []).length) feats.push({ t: e.EventTime, kind: "solo" });
+      }
+      if (e.EventName === "ChampionKill" && owner.get(bare(e.VictimName))) {
+        const dead = seat.get(bare(e.VictimName));
+        frags.push({ t: e.EventTime, side: us.players.includes(dead) ? "them" : "us", by: killer?.id || "", on: dead.id, mine: !!killer && killer === self });
+      }
       if (e.EventName === "TurretKilled") {
         const lost = sideOf(e.TurretKilled);
         const won = lost ? other(lost) : by;
         if (won) won.towers++;
+        // La prima torre che cade in una corsia e' per forza quella esterna.
+        const lane = lost && laneOf(e, seat);
+        if (lane) lost.outer.add(lane);
         mark(won, "torre", e);
       } else if (e.EventName === "InhibKilled") {
         const lost = sideOf(e.InhibKilled) || (by && other(by));
@@ -133,7 +151,7 @@
       baron: lastBaron < 0 ? 1200 : lastBaron + 360,
     } : null;
     const me = meRaw ? { ...us.players.find((p) => p.raw === meRaw), gold: Math.floor(raw.activePlayer?.currentGold || 0), hp: raw.activePlayer?.hp ?? null } : null;
-    return { time, us, them, me, rift, classic, soul, next, result, hunter, spot, log, blue: ourTeam === "ORDER" };
+    return { time, us, them, me, rift, classic, soul, next, result, hunter, spot, log, frags, feats, blue: ourTeam === "ORDER" };
   }
 
   /* ---------- dove si e' visto il loro jungler ---------- */
@@ -144,6 +162,22 @@
    * corsia dice dove e' successo (giusto nel 93% dei casi in top, 96% con l'ADC,
    * 80% col support, meta' delle volte in mid); dopo no, si gira troppo.
    */
+  // In che corsia era una torre. La lettera o il numero dopo L lo dice; top e bot nei
+  // client nuovi non sono documentati, e allora conta prima chi l'ha buttata giu'.
+  function laneOf(e, seat) {
+    const m = /_T[a-z0-9]+_(?:L([012])|([LCR]))_/i.exec(e.TurretKilled || "");
+    if (!m) return "";
+    const key = (m[1] ?? m[2]).toUpperCase();
+    if (key === "1" || key === "C") return "mid";
+    if (key === "L" || key === "R") return key === "L" ? "top" : "bot";
+    const roles = [e.KillerName, ...(e.Assisters || [])].map((n) => seat.get(bare(n))?.role);
+    if (e.EventTime < 840) {
+      const bot = roles.includes("adc") || roles.includes("support");
+      if (bot !== roles.includes("top")) return bot ? "bot" : "top";
+    }
+    return key === "2" ? "top" : "bot";
+  }
+
   const PIT = { DragonKill: [2, "al drago"], HordeKill: [0, "alle larve"], HeraldKill: [0, "all'Araldo"], BaronKill: [0, "al Barone"] };
   function where(e, seat, hunter) {
     if (!hunter) return null;
@@ -236,7 +270,7 @@
     // Obiettivi
     if (g.next) {
       const wait = g.next.dragon - g.time;
-      const near = wait <= 75;
+      const near = wait <= 90;
       const label = g.soul ? "Drago Maggiore" : "Drago";
       const when = wait > 0 ? `tra ${Math.max(5, Math.round(wait / 5) * 5)} secondi` : "già vivo";
       const short = `${label} ${when.replace("secondi", "s")}`;
@@ -258,7 +292,7 @@
         ], `${short}: ${state.step >= 0 ? "spingete mid e bot, poi fossa" : "prima visione, poi si decide"}`);
       }
       const nash = g.next.baron - g.time;
-      if (nash > 0 && nash <= 60) add(66, "baron-soon", `Barone tra ${Math.max(5, Math.round(nash / 5) * 5)} secondi`, [
+      if (nash > 0 && nash <= 90) add(66, "baron-soon", `Barone tra ${Math.max(5, Math.round(nash / 5) * 5)} secondi`, [
         "Una ward di controllo nella fossa e le corsie spinte prima che nasca.",
         "Se siete voi in vantaggio, basta minacciarlo: dovranno venire a guardare.",
       ], `Barone tra ${Math.max(5, Math.round(nash / 5) * 5)} s: ward nella fossa e corsie spinte`);

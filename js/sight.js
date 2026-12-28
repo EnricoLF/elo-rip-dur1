@@ -1,6 +1,7 @@
 /*
  * Minimappa dallo schermo condiviso: spenta finche' non la accende chi gioca,
- * ogni volta. Dice solo dove si vede il loro jungler, mai cosa fare.
+ * ogni volta. Dice dove si vedono i nemici che sono gia' sulla minimappa; quali
+ * segnalare lo decidono js/alarm.js e js/panels.js.
  * Il browser chiede sempre il permesso e mostra che lo schermo e' condiviso.
  */
 {
@@ -19,6 +20,11 @@
   let target = "";
   let tell = () => {};
   let changed = () => {};
+  let moved = () => {};
+  let shared = () => {};
+  let spots = new Map(); // tutti i nemici: id -> { id, x, y, at }
+  let box = null;        // dove sta la minimappa nello schermo condiviso
+  let lay = null;        // la mappa di calore da disegnare sull'anteprima
 
   /* ---------- pannello: sempre gli stessi elementi, la partita si ridisegna attorno ---------- */
 
@@ -76,8 +82,11 @@
     state = "wait";
     draw();
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 5, max: 10 }, displaySurface: "monitor" }, audio: false, selfBrowserSurface: "exclude" });
+      // Le clip vogliono piu' fotogrammi e l'audio del gioco: solo se sono accese.
+      const clips = window.EloClips?.wants();
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: clips ? { ideal: 30, max: 30 } : { ideal: 5, max: 10 }, displaySurface: "monitor" }, audio: !!clips, systemAudio: clips ? "include" : "exclude", selfBrowserSurface: "exclude" });
       [track] = stream.getVideoTracks();
+      shared(stream);
     } catch { state = "denied"; return draw(); }
     track.onended = () => end();
     worker = new Worker("js/eye-worker.js");
@@ -101,8 +110,10 @@
   }
   function end() {
     track?.stop();
+    shared(null);
     worker?.postMessage({ type: "stop" });
-    [track, worker, video, now, info, state] = [null, null, null, null, {}, "off"];
+    [track, worker, video, now, info, state, box] = [null, null, null, null, {}, "off", null];
+    spots = new Map();
     rest();
     draw();
     changed();
@@ -115,7 +126,7 @@
 
   async function heard(m) {
     // Gli ultimi messaggi possono arrivare a partita gia' finita.
-    if (!cast && /^(state|seen|gone|view)$/.test(m.type)) { m.view?.close(); return; }
+    if (!cast && /^(state|seen|gone|view|all)$/.test(m.type)) { m.view?.close(); return; }
     if (m.type === "state") { info = m; state = m.state; }
     if (m.type === "seen") {
       const before = now?.key;
@@ -125,11 +136,26 @@
       if (m.news || before !== now.key) changed();
     }
     if (m.type === "gone") { now = null; changed(); }
+    if (m.type === "all") {
+      box = m.box;
+      for (const x of m.spots) spots.set(x.id, x);
+      return moved();
+    }
     if (m.type === "tick" && video?.videoWidth) { const picture = await createImageBitmap(video); worker?.postMessage({ type: "picture", picture }, [picture]); }
     if (m.type === "view") {
       const c = view.getContext("2d");
       c.drawImage(m.view, 0, 0, view.width, view.height);
       m.view.close();
+      box = m.box;
+      if (lay) {
+        const n = Math.sqrt(lay.length);
+        const px = new ImageData(n, n);
+        for (let i = 0; i < lay.length; i++) px.data.set([150, 90, 255, lay[i]], i * 4);
+        const h = el("canvas", { width: n, height: n });
+        h.getContext("2d").putImageData(px, 0, 0);
+        c.imageSmoothingQuality = "high";
+        c.drawImage(h, 0, 0, view.width, view.height);
+      }
       if (m.spot) { c.strokeStyle = "#fff"; c.lineWidth = 3; c.beginPath(); c.arc(m.spot.x * view.width, m.spot.y * view.height, 13, 0, 7); c.stroke(); }
       return;
     }
@@ -191,20 +217,30 @@
     now: () => now,
     // L'ultima volta che si e' visto: { id, spot, at } con at in millisecondi.
     latest: () => latest,
-    wire(hooks) { ({ tell, changed } = hooks); },
+    // tell: dirlo a voce; changed: il pannello va rifatto; moved: ci sono posizioni
+    // nuove; shared: lo schermo condiviso, o null quando si smette.
+    wire(hooks) { ({ tell, changed, moved = moved, shared = shared } = hooks); },
+    // Tutti i nemici visti, anche quelli che adesso non si vedono: [{ id, x, y, at }].
+    all: () => [...spots.values()],
+    box: () => (state === "ok" ? box : null),
+    // Sull'anteprima: 0-255 per quadrato, dall'alto, oppure null.
+    heat(v) { lay = v; },
+    share: () => begin(),
+    active: () => !!track,
     // Chi c'e' in partita. Senza argomenti: partita finita.
     game(g) {
       const ids = (s) => s.players.map((p) => p.id).filter(Boolean);
       // Basta la Landa: vale anche in rapida, nello strumento di allenamento e
       // contro pochi bot, dove un jungler puo' non esserci.
       const foes = g ? ids(g.them) : [];
-      const next = foes.length && !g.result && g.rift && ids(g.us).length ? { target: g.hunter?.id || foes[0], hunter: g.hunter?.id || "", ours: ids(g.us), foes, blue: g.blue } : null;
+      const next = foes.length && !g.result && g.rift && ids(g.us).length ? { target: g.hunter?.id || foes[0], hunter: g.hunter?.id || "", ours: ids(g.us), foes, blue: g.blue, all: true } : null;
       if (JSON.stringify(next) === JSON.stringify(cast)) return;
       cast = next;
       if (!cast?.foes.includes(target)) target = "";
       who.replaceChildren(...(cast?.foes || []).map((id) => el("option", { value: id, textContent: champs.get(id).name })));
       if (cast) who.value = target || cast.target;
       now = latest = null;
+      spots = new Map();
       if (track) state = cast ? "search" : "idle";
       rest();
       send();

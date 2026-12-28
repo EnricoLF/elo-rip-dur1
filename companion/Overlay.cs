@@ -826,7 +826,7 @@ public class EloOverlay
         frame = f[2] == "1";
         // Ogni pericolo nuovo ha un numero nuovo: il bordo lampeggia una volta sola.
         int count = Number(f[3]);
-        if (alarm >= 0 && count > alarm || alarm < 0 && count > 0) glowing = Environment.TickCount;
+        if (count > 0 && count != alarm) glowing = Environment.TickCount;
         alarm = count;
         int cut = f[4].IndexOf(',');
         if (cut > 0) { heatForce = Math.Max(0, Math.Min(400, Number(f[4].Substring(0, cut)))); heat = f[4].Substring(cut + 1); }

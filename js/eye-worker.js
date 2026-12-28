@@ -13,12 +13,14 @@ const small = canvas(E.SIDE, E.SIDE);
 const any = canvas(1, 1);
 let frame = null; // l'ultima immagine, su una tela
 let art = null;   // icone e mappa vuota, in punti
-let cast = null;  // chi cercare: { target, ours, foes, blue }
+let cast = null;  // chi cercare: { target, ours, foes, blue, all }
 let models = {};
 let size = 0;
 let box = null;   // { x, y, s } nello schermo
 let hand = false; // riquadro indicato a mano
-let watch = null;
+let watch = {};     // un osservatore per ogni nemico, vedi E.watcher
+let turn = 0;       // a chi tocca essere cercato su tutta la mappa
+let told = "";
 let alive = false;
 let last = { look: 0, check: 0, search: 0, view: 0 };
 let status = "";
@@ -80,7 +82,7 @@ function search(now) {
   models = {};
   bad = 0;
   last.check = now;
-  watch = E.watcher(cast.blue);
+  watch = {};
   say("ok", { known: m.known, all: cast.ours.length });
 }
 
@@ -94,24 +96,48 @@ function look(now) {
     if (r.score < 0.4) { if (++bad >= 2) { size = 0; if (!hand) box = null; postMessage({ type: "gone" }); return say("search"); } } else bad = 0;
   }
   const { rgba, img } = crop();
-  const mine = model(cast.target);
-  // Lo stesso campione e' anche tra i vostri: conta solo chi ha l'anello rosso.
-  const only = cast.ours.includes(cast.target) ? E.hostile(rgba, size) : null;
-  let hit = watch.seen && E.find(img, mine, { only, near: { x: watch.seen.x * E.SIDE, y: watch.seen.y * E.SIDE } });
-  const trust = (h) => h && { ...h, trust: E.trust(rgba, img, art.ground, h, size) };
-  hit = trust(hit);
-  if (!hit || hit.trust < E.SURE) hit = trust(E.find(img, mine, { only }));
-  // Se li' ci somiglia di piu' un altro dei dieci, era lui.
-  if (hit && hit.trust >= E.SURE && [...cast.ours, ...cast.foes].some((id) => id !== cast.target && I.of[id] && E.at(img, model(id), hit) >= hit.score)) hit = null;
-  const was = !!watch.seen;
-  const out = watch.step(now, hit && { x: hit.x, y: hit.y, score: hit.trust });
-  watch.seen = out.seen;
-  if (out.seen) postMessage({ type: "seen", news: out.news, spot: out.seen, id: cast.target, at: Date.now() });
-  else if (was) postMessage({ type: "gone" });
+  /*
+   * Cercare uno su tutta la mappa costa circa 25 ms, vicino a dov'era meno di uno.
+   * Chi si segue di piu' (di solito il jungler) si cerca a ogni giro; degli altri
+   * quelli che si vedono gia', piu' uno a turno tra quelli che non si vedono.
+   */
+  const rest = cast.all ? cast.foes.filter((id) => id !== cast.target && I.of[id]) : [];
+  const lost = rest.filter((id) => !watch[id]?.seen);
+  const extra = lost[turn++ % (lost.length || 1)];
+  for (const id of [cast.target, ...rest]) {
+    const w = (watch[id] ||= E.watcher(cast.blue));
+    if (id !== cast.target && id !== extra && !w.seen) continue;
+    const hit = spotted(id, w.seen, rgba, img, id === cast.target || id === extra);
+    const was = !!w.seen;
+    const out = w.step(now, hit && { x: hit.x, y: hit.y, score: hit.trust });
+    w.seen = out.seen;
+    if (id !== cast.target) continue;
+    if (out.seen) postMessage({ type: "seen", news: out.news, spot: out.seen, id, at: Date.now() });
+    else if (was) postMessage({ type: "gone" });
+  }
+  const spots = [cast.target, ...rest].filter((id) => watch[id].seen).map((id) => { const { x, y, ms } = watch[id].seen; return { id, x, y, at: Date.now() - (now - ms) }; });
+  // Dove sta la minimappa nello schermo serve ai segnali sopra il gioco.
+  const { width: w, height: h } = frame.canvas;
+  const all = { type: "all", spots, box: { x: Math.round(box.x), y: Math.round(box.y), s: Math.round(box.s), w, h } };
+  if (spots.length || told !== "") { told = spots.length ? "si" : ""; postMessage(all); }
   if (now - last.view > 900) {
     last.view = now;
-    createImageBitmap(small.canvas).then((view) => postMessage({ type: "view", view, spot: out.seen }, [view]));
+    createImageBitmap(small.canvas).then((view) => postMessage({ type: "view", view, spot: watch[cast.target].seen, box: all.box }, [view]));
   }
+}
+
+// Dove si vede un nemico in questa immagine, o null. wide: se vicino a dov'era non
+// c'e' piu', cercalo su tutta la mappa.
+function spotted(id, seen, rgba, img, wide) {
+  const mine = model(id);
+  // Lo stesso campione e' anche tra i vostri: conta solo chi ha l'anello rosso.
+  const only = cast.ours.includes(id) ? E.hostile(rgba, size) : null;
+  const trust = (h) => h && { ...h, trust: E.trust(rgba, img, art.ground, h, size) };
+  let hit = seen && trust(E.find(img, mine, { only, near: { x: seen.x * E.SIDE, y: seen.y * E.SIDE } }));
+  if (wide && (!hit || hit.trust < E.SURE)) hit = trust(E.find(img, mine, { only }));
+  // Se li' ci somiglia di piu' un altro dei dieci, era lui.
+  if (hit && hit.trust >= E.SURE && [...cast.ours, ...cast.foes].some((x) => x !== id && I.of[x] && E.at(img, model(x), hit) >= hit.score)) hit = null;
+  return hit || null;
 }
 
 function take(pic, w, h) {
@@ -144,7 +170,7 @@ self.onmessage = async ({ data }) => {
   if (data.type === "cast" && !data.cast) { cast = null; size = 0; status = ""; }
   else if (data.type === "cast") {
     const fresh = JSON.stringify(data.cast) !== JSON.stringify(cast);
-    if (fresh) { const same = cast && cast.ours.join() === data.cast.ours.join(); cast = data.cast; if (!same) { size = 0; last.search = 0; } models = {}; watch = E.watcher(cast.blue); }
+    if (fresh) { const same = cast && cast.ours.join() === data.cast.ours.join(); cast = data.cast; if (!same) { size = 0; last.search = 0; } models = {}; watch = {}; }
   }
   if (data.type === "box") { hand = !!data.box; box = data.box; size = 0; last.search = 0; }
   if (data.type === "still" && frame) createImageBitmap(frame.canvas).then((still) => postMessage({ type: "still", still }, [still]));
