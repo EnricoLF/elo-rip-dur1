@@ -22,7 +22,7 @@ L'obiettivo è portarla pronta alla prima prova in una **partita personalizzata*
 ## Come avviarla
 
 - L'app non ha dipendenze npm e non si compila. Serve Node.js 20 o più recente. Solo `bot/` e `coach/`, facoltativi, hanno le loro librerie.
-- `npm test`: test delle regole, senza browser. Dovrebbero essere 149.
+- `npm test`: test delle regole, senza browser. Dovrebbero essere 164.
 - `npm run live -- --no-open`: programma locale su `http://127.0.0.1:4321`. Senza client l'app funziona comunque; **Guarda una partita finta** mostra draft e partita.
 - `tests/fake-client.js` simula client e partita: con `serve` e `watch` di `companion/server.mjs` si prova tutto il percorso.
 - Aprire `index.html` da file deve bastare per tutto, tranne il collegamento al client.
@@ -53,7 +53,7 @@ Sito statico in italiano, JavaScript senza librerie, più un piccolo programma l
 | Stima della draft, scelte e ban | `js/odds.js`, `js/advisor.js`, `js/stats.js` |
 | Partita in corso | `js/coach.js`, `js/board.js` |
 | Oggetti e minion | `js/shop.js`, `js/counter.js` (perché un oggetto serve contro di loro), `js/scout-notes.js`, `js/knowledge.js`, `js/builds.js`, `js/matchups.js`, `js/starts.js`, `js/choice.js` |
-| Minimappa | `js/eye.js` (riconoscimento), `js/eye-worker.js` (cattura), `js/sight.js` (pannello), `js/alarm.js` (avvisi), `js/trace.js` (ultimo avvistamento), `js/heat.js` e `js/prowl.js` (mappa di calore) |
+| Minimappa | `js/eye.js` (riconoscimento), `js/eye-worker.js` (cattura), `js/sight.js` (pannello), `js/wave.js` (ondate), `js/alarm.js` (avvisi), `js/trace.js` (ultimo avvistamento), `js/heat.js` e `js/prowl.js` (mappa di calore) |
 | Preparazione e scouting | `js/setup.js`, `js/intel.js`, `js/prep.js`, `js/scout.js`, `js/people.js` |
 | Coach a richiesta | `js/ask.js`, `js/voice.js` |
 | Oro, riepilogo, clip | `js/gold.js`, `js/charts.js`, `js/diary.js`, `js/habits.js`, `js/review.js`, `js/moments.js`, `js/clips.js` |
@@ -142,6 +142,8 @@ Non riportarli come scoperte, ma dicci se sono più gravi di come li descriviamo
 - Il coach è stato provato con un Claude finto, il bot con un Discord finto.
 - L'API del client non è supportata ufficialmente da Riot e può cambiare.
 - La lettura della minimappa non è approvata da Riot.
+- Le ondate (`js/wave.js`) sono state provate su una sola minimappa vera e su partite simulate, mai dal vivo.
+- `npm run partite` è stato provato solo con un Riot finto: serve una chiave.
 - `npm run statistiche` è stato provato per intero solo su un pezzo di archivio (11.000 partite, dove alcuni test non passano per i pochi dati). Con l'archivio completo sono stati lanciati i singoli programmi.
 - Ultimo avvistamento e lettura senza condivisione sono stati provati solo con Wine e una finestra finta, mai sul gioco vero.
 - L'archivio di partite usato per le statistiche non dichiara una licenza; nel repository ci sono solo medie.

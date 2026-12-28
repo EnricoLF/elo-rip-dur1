@@ -108,13 +108,14 @@
    * da js/live.js, text vuoto se non si sa; line: il vantaggio in oro nel tempo, da
    * js/gold.js; chance: le vittorie da qui, da 0 a 1; foes: [{ name, text }], cosa
    * sapere di chi avete davanti (da js/counter.js e da js/people.js); mates: [{ id, best }], cosa comprano gli altri; plan:
-   * { title, lines } da js/intel.js; answer: il blocco del coach, da js/voice.js.
+   * { title, lines } da js/intel.js; answer: il blocco del coach, da js/voice.js; wave:
+   * dov'e' l'ondata, in una riga da js/wave.js.
    * I primi due consigli hanno tutti i dettagli, gli altri una frase sola.
    * Restituisce i blocchi dall'alto in basso: [{ pane, tone, title, lines }].
    */
   const EARLY = 100;      // dopo questi secondi del piano restano solo le abilita'
   const FULL = 2;         // quanti consigli si scrivono per intero
-  function blocks({ g = null, tips = [], trip = null, note = "", jungler = null, line = [], chance = null, foes = [], mates = [], plan = null, answer = null }) {
+  function blocks({ g = null, tips = [], trip = null, note = "", jungler = null, line = [], chance = null, foes = [], mates = [], plan = null, answer = null, wave = "" }) {
     const out = [];
     if (g?.result) return out;
     if (plan && (!g || g.time < EARLY)) out.push({ pane: "piano", tone: "", title: plan.title, lines: plan.lines });
@@ -125,6 +126,8 @@
       const back = list.findIndex((t) => /^back-/.test(t.id));
       if (back > 1) list.splice(1, 0, ...list.splice(back, 1));
       out.push(...list.map((t, i) => ({ pane: "consigli", tone: i ? "" : "first", title: i < FULL ? t.title : t.brief || t.title, lines: i < FULL ? t.options.map((o) => `• ${o}`) : [] })));
+      // Dov'e' l'ondata: subito dopo i due consigli piu' importanti.
+      if (wave) out.splice(out.length - Math.max(0, list.length - FULL), 0, { pane: "consigli", tone: "", title: wave, lines: [] });
       const buy = purchase(trip, note);
       if (buy) out.push(buy);
       // Se il jungler e' gia' in un consiglio non serve ripeterlo.

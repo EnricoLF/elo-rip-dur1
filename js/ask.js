@@ -7,6 +7,7 @@
   const node = typeof module !== "undefined";
   const SHOP = node ? require("./shop.js") : root.EloShop;
   const { traitsOf } = node ? require("./traits.js") : root.EloTraits;
+  const W = node ? require("./wave.js") : root.EloWave;
 
   const plain = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
   const num = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ".");
@@ -21,7 +22,7 @@
   const end = (t) => (/[.!?]$/.test(t) ? t : t + ".");
 
   /*
-   * ctx: { g, tips, trip, lead, chance, gold, jungler, setup, champs, brief }.
+   * ctx: { g, tips, trip, lead, chance, gold, jungler, setup, champs, brief, surf }.
    * g da coach.read(); jungler { name, text } come nel riquadro; gold la differenza
    * in oggetti; setup da setup.plan(); brief da intel.brief(). Quello che manca e' null.
    */
@@ -100,6 +101,14 @@
     return Math.abs(f.gap) < 5 ? `Ne hai ${p.cs}, nella media.` : `Ne hai ${p.cs}: ${Math.abs(f.gap)} ${f.gap > 0 ? "più" : "meno"} del solito per questo campione.`;
   }
 
+  // Dov'e' l'ondata, e cosa farne se un consiglio lo dice gia'.
+  function waves({ g, tips, surf }) {
+    const text = W.line(surf, g.me?.role);
+    if (!text) return surf ? "Adesso l'ondata non si vede sulla minimappa." : "Per le ondate accendi Guarda la minimappa, dalla pagina.";
+    const back = tips.find((t) => /^back-/.test(t.id));
+    return `${end(text)} ${back?.options[0] && /ondata/.test(back.options[0]) ? end(back.options[0]) : ""}`;
+  }
+
   // In ordine: la prima che corrisponde e sa rispondere vince.
   const INTENTS = [
     [/jungl|gungl|giungl|\bjg\b/, jungle],
@@ -107,6 +116,7 @@
     [/abilit|massimizz|\bmaxo\b|\bmaxar/, skills],
     [/compr|oggett|\bbuild|\bitem|spend|stival|negozio|\bshop/, buy],
     [/(torn|vado|andare).*\b(base|indietro)|\brecall|\bback\b|torno\b/, home],
+    [/ondat|\bwave|\bwev\b/, waves],
     [/minion|\bfarm|\bcs\b/, minions],
     [/focus|bersagli|chi (attacc|colp|uccid|devo)|piu forte|pericolos|\bfed\b/, target],
     [/contro|corsia|avversari|matchup|battere|gioco con|davanti/, versus],
@@ -124,13 +134,13 @@
    * Domande per cui la risposta pronta basta sempre: un tempo o una posizione.
    * Le altre, se c'e' il coach con Claude, le lascia a lui.
    */
-  const sharp = (question) => /\bdrag|baron|nash|arald|larve|(dove|dov e|visto).*(jungl|gungl|giungl)|minion|\bcs\b/.test(plain(question)) && !/perche|come|conviene|dovrei|meglio/.test(plain(question));
+  const sharp = (question) => /\bdrag|baron|nash|arald|larve|(dove|dov e|visto).*(jungl|gungl|giungl)|minion|\bcs\b|ondat|\bwave/.test(plain(question)) && !/perche|come|conviene|dovrei|meglio/.test(plain(question));
 
   /*
    * La partita in poche righe per il coach con Claude: solo campioni e numeri che
    * si vedono sul tabellone, mai i nomi dei giocatori.
    */
-  function state({ g, tips, trip, lead, chance, gold, jungler, setup, focus }) {
+  function state({ g, tips, trip, lead, chance, gold, jungler, setup, focus, surf }) {
     const row = (p) => ({ campione: p.name, ruolo: p.role, livello: p.level, kda: `${p.k}/${p.d}/${p.a}`, minion: p.cs, oggetti: p.items.map((i) => SHOP.item(i)?.[0]).filter(Boolean), ...(p.dead ? { a_terra_per: Math.round(p.back) } : {}) });
     const left = (t) => (t <= g.time ? "vivo" : `tra ${Math.round(t - g.time)} s`);
     return {
@@ -141,6 +151,7 @@
       ...(g.next ? { drago: left(g.next.dragon), barone: left(g.next.baron) } : {}),
       situazione: lead?.text || "", probabilita_vittoria: Math.round((chance || 0.5) * 100), vantaggio_oro_oggetti: gold || 0,
       jungler_nemico: jungler?.text ? `${jungler.name}: ${jungler.text}` : "non visto",
+      ...(W.line(surf, "jungle") ? { ondate: W.line(surf, "jungle").slice(8) } : {}),
       ...(trip?.first ? { oggetto_di_partenza: trip.first.name } : {}),
       prossimo_oggetto: trip?.goal ? { nome: trip.goal.name, mancano: Math.max(0, trip.goal.left - (g.me?.gold || 0)) } : null,
       ordine_abilita: setup?.max.join(" > ") || "", consigli_attuali: tips.slice(0, 3).map((t) => t.title), ...(focus ? { abitudine_da_correggere: focus } : {}),

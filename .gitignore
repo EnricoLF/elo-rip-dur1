@@ -16,3 +16,5 @@ coach/node.part/
 __pycache__/
 lavoro/
 *.jsonl.gz
+# La chiave di Riot resta su questo PC
+tools/stats/chiave-riot.txt

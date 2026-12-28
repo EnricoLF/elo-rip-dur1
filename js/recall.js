@@ -6,13 +6,14 @@
  * Cosa fare con l'ondata viene dalle guide in FROM, lette negli estratti di un
  * motore di ricerca il 22 dicembre 2026. Oro, secondi dal drago e rischio per la
  * torre vengono da 115.657 partite (tools/stats/recall.py). Quanto vantaggio serve
- * per freezare o spingere piano e' una scelta nostra. Dove si trova l'ondata e
- * quanta vita ha la torre il gioco non lo dice alle app: per questo c'e' sempre
- * un'opzione con il "se".
+ * per freezare o spingere piano e' una scelta nostra. Dove si trova l'ondata il
+ * gioco non lo dice alle app: si legge dalla minimappa (js/wave.js) se chi gioca l'ha
+ * accesa, altrimenti c'e' un'opzione con il "se".
  */
 (function (root) {
   const node = typeof module !== "undefined";
   const SHOP = node ? require("./shop.js") : root.EloShop;
+  const W = node ? require("./wave.js") : root.EloWave;
 
   const FROM = {
     recall: ["MetaBot, quando tornare", "https://metabot.gg/en/league/guides/when-to-recall-back-timing-economy"],
@@ -69,11 +70,24 @@
     ];
   }
 
+  // La corsia dove un gank e' piu' facile: l'ondata e' dalla vostra parte e non se ne sta
+  // andando: chi vuole i minion deve allontanarsi dalla sua torre. "" se non ce n'e'.
+  const LANE = { top: ["top"], mid: ["mid"], bot: ["adc", "support"] };
+  function ripe(g, surf) {
+    if (!surf) return "";
+    const good = W.KEYS.filter((k) => {
+      const w = surf[k];
+      return w && !w.coming && (w.at === "near" || w.at === "ours") && w.going !== 1 && g.them.players.some((p) => LANE[k].includes(p.role) && !p.dead);
+    });
+    // Prima quella ferma vicino alla torre: sotto la torre l'ondata sta gia' finendo.
+    return good.sort((a, b) => (surf[a].at === "ours") - (surf[b].at === "ours"))[0] || "";
+  }
+
   /*
    * Per chi gioca in giungla: niente ondate. Le regole vengono dalle stesse partite,
    * non da guide.
    */
-  function camps({ g, trip, jungle }) {
+  function camps({ g, trip, jungle, surf }) {
     const me = g.me;
     const low = me.hp !== null && me.hp !== undefined && me.hp <= 25;
     const j = jungle?.p || null;
@@ -97,25 +111,43 @@
     else return null;
     const options = [
       first,
-      up ? "Se invece il drago è vivo e siete in più, prima quello." : "Se invece una corsia vi chiede aiuto con il nemico sotto la vostra torre, prima quella.",
+      up ? "Se invece il drago è vivo e siete in più, prima quello." : ripe(g, surf) ? `Se sei lì vicino, prima un gank in ${ripe(g, surf)}: l'ondata è dalla vostra parte.` : "Se invece una corsia vi chiede aiuto con il nemico sotto la vostra torre, prima quella.",
       ...basket(trip, drake),
     ].filter(Boolean);
     return { kind: low ? "hold" : "camp", title, options, brief, risk: "", weight, from: [] };
   }
 
   /*
-   * g: partita da coach.js; trip: la spesa da shop.js; jungle: da coach.hunt().
+   * Dov'e' l'ondata, se la si vede sulla minimappa (js/wave.js): cosi' il consiglio non ha
+   * bisogno del "se". Restituisce { kind, wave, how, go } oppure null: vale quello di prima.
+   */
+  function shape(w, kind, low) {
+    if (!w || w.coming) return null;
+    const push = kind === "push" || kind === "slow";
+    const soon = w.eta !== null && w.eta >= 3 && w.eta <= 20 ? ` tra circa ${w.eta} secondi` : "";
+    if (w.at === "theirs") return { kind: "go", go: true, how: "parti adesso", wave: "L'ondata è sotto la loro torre: parti adesso, è il momento in cui perdi meno minion." };
+    if (low) return null;
+    if (push && w.going > 0) return { kind, how: "accompagna l'ondata", wave: `L'ondata va già verso la loro torre: accompagnala e parti appena la tocca${soon}.` };
+    if (push && (w.going < 0 || w.at === "ours" || w.at === "near")) return { kind: "clear", how: "prima pulisci l'ondata", wave: `L'ondata ${w.going < 0 ? "viene verso di te" : `è ${w.at === "ours" ? "sotto la" : "vicino alla"} tua torre`}: se parti adesso perdi minion. Puliscila, portala fino alla loro torre e poi parti.` };
+    if (kind === "freeze" && w.going > 0) return { kind, how: "non spingere", wave: "L'ondata va verso la loro torre: colpisci i minion solo per ucciderli, così torna verso di te." };
+    if (kind === "freeze" && w.at === "near") return { kind, how: "tieni il freeze", wave: "L'ondata è già vicino alla tua torre: tienila lì, e torna in base quando riparte verso di loro." };
+    return null;
+  }
+
+  /*
+   * g: partita da coach.js; trip: la spesa da shop.js; jungle: da coach.hunt(); surf: le
+   * ondate da js/sight.js, o null.
    * Restituisce null se non e' il momento, altrimenti
    * { kind, title, options, brief, from, risk, weight }. In giungla risk e' "" e from
    * e' vuoto.
    */
-  function plan({ g, trip, jungle = null }) {
+  function plan({ g, trip, jungle = null, surf = null }) {
     const me = g.me;
     if (!me || !trip || g.result || !g.rift || me.dead) return null;
     const min = g.time / 60;
     // Dopo il 14' le corsie si sciolgono e le regole cambiano.
     if (min < 2.5 || min >= 14) return null;
-    if (me.role === "jungle") return camps({ g, trip, jungle });
+    if (me.role === "jungle") return camps({ g, trip, jungle, surf });
     if (!(me.role in ZONE)) return null;
 
     const foe = g.them.players.find((p) => p.role === me.role) || null;
@@ -170,9 +202,13 @@
     else if (lead >= 1 && !drake && !far) [kind, wave, from] = ["slow", "Sei avanti: spingi piano la prossima ondata, poi forte quella dopo. Ne arriva una doppia sotto la loro torre, e parti lì.", ["cheater", "wave"]];
     else [kind, wave, from] = ["push", `Pusha forte sotto la loro torre e parti appena i minion la toccano${far ? `: ${j.name} è ${j.dead ? "a terra" : "dall'altra parte"}` : ""}.`, ["recall", "surf"]];
 
+    const known = almost ? null : shape(surf?.[W.of(me.role)], kind, low);
+    if (known) ({ kind, wave } = known);
+    if (known?.go) { title = title.replace(/^Recall:/, "Recall adesso:"); if (weight < 66) weight += 5; }
+
     // Le ondate col cannone: la prima all'1:30, poi una ogni tre fino al 14'.
     const since = g.classic ? (g.time - 90) % 90 : -1;
-    const cannon = since >= 0 && since < 35 && kind !== "hold" && !away;
+    const cannon = since >= 0 && since < 35 && kind !== "hold" && kind !== "go" && !away;
 
     /* ---------- cosa si rischia ---------- */
 
@@ -182,7 +218,7 @@
 
     const options = [
       wave + with_,
-      kind === "push" || kind === "slow" ? "Se invece l'ondata sta già venendo verso la tua torre, fermala prima: partendo adesso perdi minion e piastre."
+      known ? "" : kind === "push" || kind === "slow" ? "Se invece l'ondata sta già venendo verso la tua torre, fermala prima: partendo adesso perdi minion e piastre."
         : "Se invece i tuoi minion stanno già arrivando alla loro torre, parti subito: è il momento in cui perdi meno.",
       `Rischio per la torre ${risk}: in corsie così, entro un minuto cade una piastra o la torre circa ${tenth === 1 ? "una volta" : `${tenth} volte`} su 10, anche restando.`,
       rush ? `Drago tra ${Math.max(5, Math.round(wait / 5) * 5)} secondi: se parti adesso arrivi a cosa iniziata.`
@@ -191,14 +227,14 @@
     ].filter(Boolean);
     if (rush || cannon || drake) from = [...from, "timers"];
     // Tutto in una frase, per il riquadro sopra il gioco.
-    const how = { push: "pusha forte prima", slow: "prima due ondate insieme", freeze: "prima freeza", hold: "resta sotto torre" }[kind];
-    const brief = low ? `Torna, sei al ${me.hp}% di vita: ${away ? how : "niente spinta"}`
+    const how = known?.how || { push: "pusha forte prima", slow: "prima due ondate insieme", freeze: "prima freeza", hold: "resta sotto torre" }[kind];
+    const brief = low ? `Torna, sei al ${me.hp}% di vita: ${away || known ? how : "niente spinta"}`
       : almost && !drake && !away ? `Ancora un'ondata, ${num(almost)} di oro, poi recall: ${how}`
       : `Recall${drake ? " prima del drago" : ""}: ${how}, rischio torre ${risk}`;
     return { kind, title, options, brief, risk, weight, from: [...new Set(from)].map((k) => FROM[k]) };
   }
 
-  const api = { plan, edge, wall, num, FROM };
+  const api = { plan, ripe, edge, wall, num, FROM };
   if (node) module.exports = api;
   else root.EloRecall = api;
 })(typeof window !== "undefined" ? window : this);

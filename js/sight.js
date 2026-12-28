@@ -31,6 +31,8 @@
   const fresh = window.EloEye.herald(); // se vale la pena dirlo a voce
   let spots = new Map(); // tutti i nemici: id -> { id, x, y, at }
   let box = null;        // dove sta la minimappa nello schermo condiviso
+  const WAVE = window.EloWave;
+  let surf = WAVE.fresh(); // le ondate delle tre corsie, vedi js/wave.js
   const bared = new Map(); // i segni da non disegnare per un momento, vedi eye-worker.js
   let size = {};         // quanto e' grande lo schermo del gioco, senza condivisione
   let lay = null;        // la mappa di calore da disegnare sull'anteprima
@@ -137,6 +139,7 @@
     worker?.postMessage({ type: "stop" });
     [track, worker, video, now, info, state, box] = [null, null, null, null, {}, "off", null];
     spots = new Map();
+    surf = WAVE.fresh();
     rest();
     draw();
     changed();
@@ -149,7 +152,7 @@
 
   async function heard(m) {
     // Gli ultimi messaggi possono arrivare a partita gia' finita.
-    if (!cast && /^(state|seen|gone|view|all)$/.test(m.type)) { m.view?.close(); return; }
+    if (!cast && /^(state|seen|gone|view|all|waves)$/.test(m.type)) { m.view?.close(); return; }
     if (m.type === "state") { info = m; state = m.state; }
     if (m.type === "away") away = m.how;
     if (m.type === "doubt") { bared.set(m.id, Date.now() + 2000); moved(); return; }
@@ -169,6 +172,7 @@
       if (news || before !== now.key) changed();
     }
     if (m.type === "gone") { now = null; changed(); }
+    if (m.type === "waves") { WAVE.feed(surf, m.lanes, Date.now()); return; }
     if (m.type === "all") {
       box = m.box;
       for (const x of m.spots) spots.set(x.id, x);
@@ -259,13 +263,20 @@
     // Tutti i nemici visti, anche quelli che adesso non si vedono: [{ id, x, y, at }].
     all: () => [...spots.values()],
     box: () => (state === "ok" ? box : null),
+    // Le ondate adesso: { top, mid, bot } da js/wave.js, o null se non si guarda.
+    waves(g) {
+      if (!track || state !== "ok" || !g) return null;
+      const one = (k) => WAVE.read(surf, k, { now: Date.now(), blue: g.blue, lost: { us: g.us.outer?.has(k), them: g.them.outer?.has(k) } });
+      return Object.fromEntries(WAVE.KEYS.map((k) => [k, one(k)]));
+    },
     // Sull'anteprima: 0-255 per quadrato, dall'alto, oppure null.
     heat(v) { lay = v; },
-    // I segni di chi non si vede piu': restituisce quelli da disegnare adesso.
-    marks(list) {
+    // I segni di chi non si vede piu': restituisce quelli da disegnare adesso. rings: gli
+    // anelli di pericolo, che chi guarda la minimappa non deve scambiare per minion.
+    marks(list, rings = []) {
       const now = Date.now();
       const put = list.filter((m) => !(bared.get(m.id) > now));
-      worker?.postMessage({ type: "marks", marks: put.map(({ id, x, y }) => ({ id, x, y })) });
+      worker?.postMessage({ type: "marks", marks: put.map(({ id, x, y }) => ({ id, x, y })), rings: rings.map(({ x, y }) => ({ x, y })) });
       return put;
     },
     share: () => begin(false),
@@ -285,6 +296,7 @@
       if (cast) who.value = target || cast.target;
       now = latest = null;
       spots = new Map();
+      surf = WAVE.fresh();
       if (track) state = cast ? "search" : "idle";
       rest();
       send();

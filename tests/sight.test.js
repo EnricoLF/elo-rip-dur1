@@ -20,6 +20,7 @@ function page() {
   let n = 0;
   const window = {
     EloEye: require("../js/eye.js"),
+    EloWave: require("../js/wave.js"),
     EloApp: { $: () => null, el, champs: new Map([["LeeSin", { name: "Lee Sin" }], ["Ahri", { name: "Ahri" }]]) },
     MediaStreamTrackProcessor: class { constructor() { this.readable = {}; } }, OffscreenCanvas: class {},
   };

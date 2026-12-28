@@ -48,6 +48,23 @@ test("le domande comuni trovano una risposta senza internet", () => {
   for (const q of ["jungler", "drago", "barone", "compro", "contro Ahri", "minion", "torno in base", "chi è pericoloso", "abilità", "mossa"]) assert.doesNotMatch(A.answer(c, q), /undefined|null|NaN|con ha|, ,|\.\./, q);
 });
 
+test("dell'ondata si dice quello che si vede, o come accenderla", () => {
+  const surf = { top: null, mid: { at: "half", going: -1, eta: null, coming: false }, bot: { at: "theirs", going: 0, eta: null, coming: false } };
+  const c = ctx(2, { surf });
+  c.g.me.role = "mid";
+  assert.equal(A.answer(c, "dov'è l'ondata?").trim(), "L'ondata viene verso di te.");
+  // Se il consiglio sul recall parla gia' dell'ondata, si dice anche cosa farne.
+  c.tips.push({ id: "back-clear-1", title: "Recall", options: ["L'ondata viene verso di te: puliscila."] });
+  assert.match(A.answer(c, "freezo la wave?"), /puliscila\.$/);
+  c.g.me.role = "jungle";
+  assert.match(A.answer(c, "ondate"), /^Ondate: mid verso di voi, bot sotto la loro torre\./);
+  assert.equal(A.state(c).ondate, "mid verso di voi, bot sotto la loro torre");
+  assert.match(A.answer(ctx(), "come sta la wave"), /accendi Guarda la minimappa/);
+  assert.equal(A.state(ctx()).ondate, undefined);
+  // "quanti minion ho" resta la domanda di prima.
+  assert.doesNotMatch(A.answer(c, "quanti minion ho"), /[Oo]ndat/);
+});
+
 test("a chi non ha fatto niente non si contano zero uccisioni", () => {
   const c = ctx();
   const foe = c.g.them.players.find((p) => p.name === "Darius");

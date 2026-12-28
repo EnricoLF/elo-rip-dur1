@@ -50,6 +50,10 @@ test("i primi consigli per intero, gli altri in una frase, poi l'acquisto con le
   assert.ok(said.some((t) => t.startsWith("In alternativa ")));
   assert.deepEqual(out[4], { pane: "jungler", tone: "alert", title: "Lee Sin: top, 12 s fa", lines: [] });
   assert.equal(out.length, 5);
+  // Dove si trova l'ondata: subito dopo i due consigli piu' importanti.
+  const surf = O.blocks({ g, tips, trip, wave: "L'ondata viene verso di te" });
+  assert.deepEqual(surf.map((b) => b.title.text ?? b.title).slice(0, 4), ["Sono in due a terra", "Drago tra 60 secondi", "L'ondata viene verso di te", "di troppo"]);
+  assert.equal(O.blocks({ g, wave: "L'ondata viene verso di te" }).length, 1);
   // Se l'obiettivo e' appena cambiato, si legge perche'.
   assert.ok(O.blocks({ g, trip, note: "Prima era X: ora hai Y" })[0].lines.includes("Prima era X: ora hai Y."));
   // Se il jungler e' gia' il primo consiglio non si ripete, e se non si sa dov'e' si tace.

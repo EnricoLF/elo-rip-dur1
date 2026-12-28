@@ -110,7 +110,7 @@ Dal 2:30 al 14' i consigli dicono se è il momento del recall e, per chi gioca i
 Al jungler si dice di tornare quando ha almeno 1.300 di oro da spendere o un oggetto intero, prima del drago, quando il loro jungler è a terra (a meno che il drago sia già vivo: allora prima quello) o sotto il 25% di vita.
 
 - **La spesa.** Se l'oggetto intero non ci sta, si scelgono i pezzi che usano più oro. Quello che avanza va su stivali, oggetto dopo o un lume di controllo.
-- **Quello che il gioco non dice.** Dove si trova l'ondata e quanta vita ha la torre non arrivano alle app: per questo c'è sempre un'alternativa con il "se".
+- **Dove si trova l'ondata.** Il gioco non lo dice alle app, ma sulla minimappa si vede: con **Guarda la minimappa** acceso il consiglio parte da lì. Sotto la loro torre: parti adesso. Viene verso di te: prima puliscila. Se non si legge resta l'alternativa con il "se". Quanta vita ha la torre non si sa mai.
 - **Da dove vengono le regole sull'ondata.** Dalle guide di [MetaBot](https://metabot.gg/en/league/guides/when-to-recall-back-timing-economy), [Dignitas](https://dignitas.gg/articles/blogs/League-of-Legends/14101/surfs-up-a-definitive-guide-to-wave-management-in-league-of-legends), [Mobalytics](https://mobalytics.gg/lol/guides/5-best-recall-timers) e [mid.gg](https://mid.gg/guides/wave-management), lette negli estratti di un motore di ricerca e non per intero. Ogni consiglio nella pagina porta il link alle sue. Quanto vantaggio serve per freezare o spingere piano, e il 35% di vita, sono scelte nostre.
 - **Che cosa abbiamo misurato.** 115.657 partite in archivio, confrontando chi torna in un certo momento con chi resta ancora un po', a parità di ruolo, minuto, oro, vita e vantaggio:
   - **Il momento esatto del recall conta poco.** Tornare subito costa di solito 40-90 di oro ed esperienza dopo cinque minuti, e in corsia sposta le vittorie di circa un punto al massimo. Chi promette di più da un "recall perfetto" sta esagerando.
@@ -168,9 +168,10 @@ Spenta all'inizio di ogni sessione. Nel riquadro **Il loro jungler** si preme **
 - **Pericolo in corsia**: un nemico che non è il tuo avversario arriva vicino alla tua corsia. Anello rosso, cornice della minimappa che pulsa e un lampo ai bordi dello schermo. Si può aggiungere un suono, che per lo stesso nemico non torna prima di 30 secondi.
 - **Nemici in giro**: un nemico di corsia si vede lontano dalla sua, nei primi quindici minuti. Anello arancione.
 - **Ultimo avvistamento**: chi sparisce resta sulla minimappa, in grigio, nel punto in cui si è visto l'ultima volta, con i secondi passati. Con il bordo azzurro è nella sua base: si sa perché è appena rinato, o perché sul tabellone ha un oggetto nuovo. Il recall in corso non si riconosce. La stessa lista, con tutti e cinque, è nella pagina.
+- **Le ondate**: in corsia una riga dice dov'è la tua e da che parte va, e se corre tra quanti secondi arriva alla torre. Chi gioca in giungla le vede tutte e tre, e dal 3' al 14' ha il consiglio di gank dove l'ondata è dalla vostra parte. Lo dice anche il coach, se gli chiedi "dov'è l'ondata?".
 - **Dove può essere il jungler**, spenta all'inizio: quando sparisce, colora la minimappa dove è più probabile che sia, da 50% a 400% di intensità.
 
-Ogni avviso si spegne da solo nelle impostazioni. Segnalano quello che si vede già sullo schermo, senza dire cosa fare. Gli anelli si vedono con **Mostra sopra il gioco** acceso.
+Ogni avviso si spegne da solo nelle impostazioni. Gli avvisi segnalano quello che si vede già sullo schermo, senza dire cosa fare; il posto del jungler e le ondate entrano invece nei consigli. Gli anelli si vedono con **Mostra sopra il gioco** acceso.
 
 - Servono Chrome o Edge su PC, l'app aperta da `Avvia.bat` e il gioco su **Senza bordi**.
 - **Condividi tutto lo schermo** è l'altra strada, dal browser: serve per le clip, o se la prima non funziona. Lì Windows può disegnare un bordo attorno allo schermo, e la pagina non può toglierlo.
@@ -190,6 +191,8 @@ Ogni avviso si spegne da solo nelle impostazioni. Segnalano quello che si vede g
 La scelta è di chi gioca: meglio chiedere prima a Riot dal suo [portale](https://developer.riotgames.com) e provarla in una partita personalizzata, dove però Vanguard è attivo lo stesso.
 
 **Quanto ci prende.** Provata solo su [minimappe ricostruite](https://huggingface.co/datasets/boboyes/leagueoflegends-minimap), mai su una partita vera. Su 97 immagini mai usate per regolarla trova in un solo sguardo il 73% dei nemici (il 79% se nessuno li copre), sempre nel posto giusto, e segnala per sbaglio 3 campioni assenti su 776. Guarda quattro volte al secondo, e un riconoscimento incerto deve ripetersi. Con uno schermo finto, dall'icona alla voce passano 0,1-0,7 secondi. Anelli, lampo rosso e calore finiscono anche nello schermo condiviso, ma non lo confondono: su 120 facce disegnate da noi ne riconosce 119 con tutto acceso, e 114 con il calore al massimo. Con i colori per daltonici riconosce meno, perché usa anche l'anello rosso dei nemici.
+
+**Le ondate.** I minion sono puntini azzurri e rossi: si prende il più avanti di ogni squadra in ogni corsia, e l'ondata è dove si toccano. Di solito però due campioni li coprono, e allora vale il punto in mezzo a loro. Se le due ondate non si sono ancora incontrate si sa che lo faranno a metà corsia, perché [escono insieme](https://wiki.leagueoflegends.com/en-us/Minion_(League_of_Legends)). Provata su **una sola minimappa vera**, a 0:55 nello strumento di allenamento: tre corsie su tre giuste. Il resto è simulato su quella mappa, con ondate e campioni che si muovono: su otto partite finte di dieci minuti la zona della corsia era giusta nel 73% dei momenti, giusta o quella accanto nel 92%. Quando dice da che parte va, è vero 79 volte su 100 e l'opposto quasi mai; "è sotto la loro torre" era vero 78 volte su 100, quasi vero 88. Non si vedono i minion nella nebbia, né quanti sono con precisione. Con i colori per daltonici non è stata provata.
 
 ## Da dove vengono i numeri
 
@@ -220,6 +223,14 @@ Cosa aspettarsi davvero:
 - I numeri vengono da giocatori forti in coda singola e da patch un po' più vecchie di quella attuale. Nelle prove invecchiano piano, ma un campione appena cambiato può essere fuori posto.
 
 ### Rifare i numeri con partite nuove
+
+**Scaricare partite recenti.** Serve una chiave di Riot, che si crea gratis su [developer.riotgames.com](https://developer.riotgames.com): quella da sviluppatore scade dopo 24 ore. Si mette nella variabile `RIOT_API_KEY`, oppure da sola in `tools/stats/chiave-riot.txt`, che non finisce su GitHub. Poi:
+
+```
+npm run partite -- --quante 10000 --file nuove.jsonl.gz
+```
+
+Prende le classificate in singolo dell'ultima patch dai giocatori di livello alto di EUW (`--server na1`, `kr`... per gli altri, `--patch 16.23` per un'altra patch). Resta dentro i limiti di Riot: con una chiave da sviluppatore sono circa 1.500 partite all'ora. Se si ferma, lo stesso comando continua da dov'era. Il file contiene gli identificativi dei giocatori: va tenuto sul PC, e git lo ignora già.
 
 Quando si scaricano altre partite, o esce una patch, si rifà tutto con un comando. Servono Python con numpy e msgspec, Node.js e almeno un archivio di partite (quello qui sopra è di 16,5 GB):
 
@@ -259,6 +270,7 @@ I singoli passi sono in `tools/stats/tutto.mjs`, e ogni programma spiega in cima
 | `js/serious.js` | La draft della modalità seria |
 | `js/plan.js`, `js/live.js` | Sezioni "Come giocarla" e "Dal vivo" |
 | `js/eye.js`, `js/eye-worker.js`, `js/sight.js` | Lettura della minimappa: riconoscimento, lavoro in disparte, pannello |
+| `js/wave.js` | Dove sono le ondate, dai minion sulla minimappa |
 | `js/alarm.js`, `js/trace.js`, `js/heat.js`, `js/prowl.js` | Pericoli e nemici in giro; ultimo avvistamento di ognuno; dove può essere il jungler, con i suoi numeri |
 | `js/overlay.js`, `js/panels.js`, `js/align.js` | Cosa scrivere sopra il gioco e sul tabellone; riquadri e avvisi; come allineare i numeri |
 | `js/setup.js`, `js/intel.js`, `js/prep.js`, `js/runes.js` | Rune e oggetti da importare, chi si ha davanti, il pannello prima della partita |

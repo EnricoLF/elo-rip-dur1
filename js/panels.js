@@ -96,11 +96,12 @@
     const spots = EYE.all().map((s) => ({ ...s, role: role.get(s.id) }));
     const out = A.step(state, { g, spots, now, on: cfg.on });
     lost = T.step(trace, { g, spots, now });
-    const marks = EYE.marks(cfg.on.last ? T.spread(lost) : []).map((m) => ({ icon: window.EloOverlay.face(m.id), x: m.x, y: m.y, ago: m.ago, home: !!m.home }));
+    const pulses = cfg.on.icon ? out.pulses : [];
+    const marks = EYE.marks(cfg.on.last ? T.spread(lost) : [], pulses).map((m) => ({ icon: window.EloOverlay.face(m.id), x: m.x, y: m.y, ago: m.ago, home: !!m.home }));
     if (cfg.on.sound && out.news.some((n) => n.kind === "danger")) beep();
     const grid = heat(g, time, now);
     EYE.heat(grid && alpha(grid, cfg.force));
-    hooks.map({ box, pulses: cfg.on.icon ? out.pulses : [], frame: out.frame && cfg.on.frame, alarm: out.alarm, marks, heat: grid ? { force: cfg.force, grid } : null });
+    hooks.map({ box, pulses, frame: out.frame && cfg.on.frame, alarm: out.alarm, marks, heat: grid ? { force: cfg.force, grid } : null });
   }
   setInterval(() => { if (game) tick(); }, 1000);
 

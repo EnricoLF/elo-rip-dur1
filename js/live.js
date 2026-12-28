@@ -12,6 +12,7 @@
   const SHOP = window.EloShop;
   const COUNTER = window.EloCounter;
   const EYE = window.EloSight;
+  const WAVE = window.EloWave;
   const L = window.EloBoard;
   const OVER = window.EloOverlay;
   const ALIGN = window.EloAlign;
@@ -178,12 +179,14 @@
     const buys = new Map(g.us.players.filter((p) => p.id).map((p) => [p.id, aim(p.id, SHOP.next({ id: p.id, role: p.role, items: p.items, minute: g.time / 60, foes, keep: aims.get(p.id)?.goal }), g.time)]));
     if (EYE) EYE.game(demo ? null : g);
     const jungle = K.hunt(g, sighted(g));
+    const surf = (!demo && EYE?.waves(g)) || null;
+    const wave = g.result ? "" : WAVE.line(surf, g.me?.role);
     const soon = g.next ? Math.min(...[g.next.dragon, g.next.baron].map((t) => t - g.time).filter((t) => t > 0)) : Infinity;
     // L'obiettivo e' gia' quello deciso qui sopra; se e' appena cambiato si dice perche'.
     const mine = aims.get(g.me?.id);
     const trip = g.me?.id ? SHOP.trip({ ...g.me, minute: g.time / 60, foes, soon, keep: mine?.goal }) : null;
     const note = mine?.note && g.time - mine.at < 180 ? mine.note : "";
-    const { state: lead, tips: raws } = K.advise(g, us, them, chance, { stake: L.stake, jungle, trip });
+    const { state: lead, tips: raws } = K.advise(g, us, them, chance, { stake: L.stake, jungle, trip, surf });
     // Le cose che sbagli piu' spesso, e i consigli che hai bocciato, cambiano l'ordine.
     const tips = demo ? raws : HABITS.order(raws, REVIEW.habits(), REVIEW.past());
     const story = GOLD.story(g);
@@ -195,7 +198,7 @@
       CLIPS.game(g);
     }
     if (!g.result && ctx?.g?.me?.id !== g.me?.id) opened = opening();
-    ctx = { g, tips, trip, lead, chance, gold: diff, champs, setup: g.me?.id ? window.EloSetup.plan({ id: g.me.id, role: g.me.role }) : null, focus: demo ? "" : REVIEW.habits().find((x) => x.bad)?.title,
+    ctx = { g, tips, trip, surf, lead, chance, gold: diff, champs, setup: g.me?.id ? window.EloSetup.plan({ id: g.me.id, role: g.me.role }) : null, focus: demo ? "" : REVIEW.habits().find((x) => x.bad)?.title,
       jungler: jungle && { name: jungle.p.name, text: nearby(jungle) }, guess: likely(jungle) };
     if (g.result) finish(g);
     const question = !demo && g.result && match.question;
@@ -219,7 +222,7 @@
       g.result ? (!demo && REVIEW.panel()) || "" : el("div", { className: "glance" },
         el("ul", { className: "tips" }, ...tips.map(card)),
         purchase(g, buys, trip, note, facing),
-        jungle ? tracker(jungle) : g.rift && EYE?.ready() && linked && !demo ? el("div", { className: "tracker" }, el("h3", { textContent: "Minimappa" }), EYE.panel, lastSeen()) : ""),
+        jungle ? tracker(jungle, wave) : g.rift && EYE?.ready() && linked && !demo ? el("div", { className: "tracker" }, el("h3", { textContent: "Minimappa" }), EYE.panel, wave ? el("p", { textContent: wave + "." }) : "", lastSeen()) : ""),
       g.result ? "" : el("div", { className: "sides deck" }, VOICE.panel, flow(g, story)),
       el("div", { className: "match" }, g.result ? "" : mates(g, buys),
         el("div", {}, score, draft ? el("p", { className: "fine", textContent: `La draft dava ${Math.round(draft.p * 100)}%. Danni fisici: voi ${Math.round(us.phys * 100)}%, loro ${Math.round(them.phys * 100)}%.` }) : "")),
@@ -231,7 +234,7 @@
     if (!g.result && !demo && bot && aloud) toTeam(K.advise(g, us, them, chance, { stake: L.stake, jungle: K.hunt(g), trip: null }).tips);
     const others = g.us.players.filter((p) => p.id && p.id !== g.me?.id).map((p) => ({ id: p.id, best: buys.get(p.id)?.next[0] }));
     glassText = () => [OVER.blocks({ g, tips, trip, note, jungler: jungle && { name: jungle.p.name, text: nearby(jungle), seen: !!jungle.spot?.eye && !!EYE.now(), guess: likely(jungle) },
-      line: GOLD.line(gold), chance, foes: [...facing, ...PEOPLE.headline().map((f) => ({ ...f, text: f.text[0].toLowerCase() + f.text.slice(1) }))], mates: others, plan: opened, answer: VOICE.block() }), OVER.tags(OVER.board(g), ALIGN.fit())];
+      line: GOLD.line(gold), chance, foes: [...facing, ...PEOPLE.headline().map((f) => ({ ...f, text: f.text[0].toLowerCase() + f.text.slice(1) }))], mates: others, plan: opened, answer: VOICE.block(), wave }), OVER.tags(OVER.board(g), ALIGN.fit())];
     if (!demo) inGame(...glassText());
   }
   // Cosa scrivere sopra il gioco adesso: si rifa' anche quando risponde solo il coach.
@@ -353,7 +356,7 @@
 
   // Dove si e' visto il loro jungler, e tre bottoni per segnarlo al volo.
 
-  function tracker(jungle) {
+  function tracker(jungle, wave) {
     const { p, spot, odds } = jungle;
     const pct = (v) => Math.round(v * 100) + "%";
     const text = whereabouts(jungle);
@@ -368,7 +371,7 @@
     } });
     return el("div", { className: "tracker" }, el("h3", { textContent: "Il loro jungler" }),
       el("div", { className: "spotted" }, champIcon(p.id), el("div", {}, el("b", { textContent: p.name }), el("span", { textContent: text }))),
-      EYE?.ready() && linked && !demo ? EYE.panel : "", demo ? "" : lastSeen(), bar, el("div", { className: "marks" }, el("span", { textContent: "Visto in" }), ...K.PLACE.map((n, i) => press(i, n[0].toUpperCase() + n.slice(1)))));
+      EYE?.ready() && linked && !demo ? EYE.panel : "", wave ? el("p", { textContent: wave + "." }) : "", demo ? "" : lastSeen(), bar, el("div", { className: "marks" }, el("span", { textContent: "Visto in" }), ...K.PLACE.map((n, i) => press(i, n[0].toUpperCase() + n.slice(1)))));
   }
 
   // Una partita nuova si riconosce dall'orologio che torna indietro. Se la squadra

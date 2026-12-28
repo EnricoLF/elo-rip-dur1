@@ -5,8 +5,9 @@
  * Risponde solo con quello che ha visto: le immagini non escono da qui, tranne
  * l'anteprima da mostrare nella pagina.
  */
-importScripts("eye.js", "mapicons.js");
+importScripts("eye.js", "mapicons.js", "wave.js");
 const E = self.EloEye;
+const W = self.EloWave;
 const I = self.EloMapIcons;
 const EVERY = 240; // millisecondi tra due sguardi
 
@@ -27,8 +28,10 @@ let watch = {};     // un osservatore per ogni nemico, vedi E.watcher
  * sotto potrebbe esserci davvero: la pagina toglie il segno per un momento e si guarda.
  */
 let ghosts = new Map();   // id -> { x, y, off }: off, da quando non e' piu' disegnato
+let rings = [];           // gli anelli di pericolo: { x, y, off }, rossi come i minion loro
 let doubts = new Map();   // id -> { x, y, at }: i segni tolti per guardarci sotto
 const own = (id, hit, now) => { const g = ghosts.get(id); return !!g && (!g.off || now - g.off < 600) && Math.hypot(g.x - hit.x, g.y - hit.y) < 0.045; };
+let mates = {};     // dove sono i vostri: servono a sapere quali minion coprono
 let turn = 0;       // a chi tocca essere cercato su tutta la mappa
 let told = "";
 let alive = false;
@@ -93,6 +96,7 @@ function search(now) {
   bad = 0;
   last.check = now;
   watch = {};
+  mates = {};
   say("ok", { known: m.known, all: cast.ours.length });
 }
 
@@ -133,6 +137,7 @@ function look(now) {
     if (out.seen) postMessage({ type: "seen", spot: out.seen, id, at: Date.now() });
     else if (was) postMessage({ type: "gone" });
   }
+  waves(rgba, img, [cast.target, ...rest]);
   const spots = [cast.target, ...rest].filter((id) => watch[id].seen).map((id) => { const { x, y, ms } = watch[id].seen; return { id, x, y, at: Date.now() - (now - ms) }; });
   // Dove sta la minimappa nello schermo serve ai segnali sopra il gioco.
   const { width: w, height: h } = frame.canvas;
@@ -144,6 +149,31 @@ function look(now) {
     last.view = now;
     createImageBitmap(small.canvas).then((view) => postMessage({ type: "view", view, spot: watch[cast.target].seen, box: all.box }, [view]));
   }
+}
+
+/*
+ * I minion e i campioni sulle corsie, per js/wave.js. I vostri si vedono sempre: vicino a
+ * dov'erano cercarli costa poco, e chi si e' perso si ricerca ovunque una volta al secondo.
+ */
+function waves(rgba, img, foes) {
+  const list = cast.ours.filter((id) => I.of[id]);
+  const gone = list.filter((id) => !mates[id]);
+  // A turno: chi e' a terra non deve impedire di ritrovare gli altri.
+  const wide = turn % 4 === 0 ? gone[(turn / 4) % (gone.length || 1)] : null;
+  for (const id of list) {
+    const only = cast.foes.includes(id) ? (p) => !E.hostile(rgba, size)(p) : null;
+    const was = mates[id];
+    let hit = was ? E.find(img, model(id), { only, near: { x: was.px, y: was.py } }) : null;
+    if (id === wide) hit = E.find(img, model(id), { only });
+    mates[id] = hit && hit.score >= E.SURE ? hit : null;
+  }
+  const champs = [...Object.values(mates).filter(Boolean).map((h) => ({ x: h.px, y: h.py, mine: true })),
+    ...foes.map((id) => watch[id]?.seen).filter(Boolean).map((s) => ({ x: s.x * E.SIDE - 0.5, y: s.y * E.SIDE - 0.5, mine: false }))];
+  const r = size * 0.54;
+  const now = performance.now();
+  rings = rings.filter((x) => !x.off || now - x.off < 600);
+  const hide = [...champs.map((c) => ({ ...c, r })), ...[...ghosts.values()].map((g) => W.own(g)), ...rings.map((x) => W.own(x, true))];
+  postMessage({ type: "waves", lanes: W.fronts(W.minions(rgba, hide), champs, cast.blue) });
 }
 
 // Dove si vede un nemico in questa immagine, o null. wide: se vicino a dov'era non
@@ -240,12 +270,15 @@ self.onmessage = async ({ data }) => {
   if (data.type === "cast" && !data.cast) { cast = null; size = 0; status = ""; }
   else if (data.type === "cast") {
     const fresh = JSON.stringify(data.cast) !== JSON.stringify(cast);
-    if (fresh) { const same = cast && cast.ours.join() === data.cast.ours.join(); cast = data.cast; if (!same) { size = 0; last.search = 0; } models = {}; watch = {}; }
+    if (fresh) { const same = cast && cast.ours.join() === data.cast.ours.join(); cast = data.cast; if (!same) { size = 0; last.search = 0; } models = {}; watch = {}; mates = {}; }
   }
   if (data.type === "marks") {
     const now = performance.now();
     for (const [id, g] of ghosts) if (!data.marks.some((m) => m.id === id)) { g.off ||= now; if (now - g.off > 600) ghosts.delete(id); }
     for (const m of data.marks) ghosts.set(m.id, { x: m.x, y: m.y, off: 0 });
+    // Un anello segue il campione: per un attimo si vede ancora dov'era.
+    for (const x of rings) x.off ||= now;
+    rings.push(...data.rings.map(({ x, y }) => ({ x, y, off: 0 })));
   }
   if (data.type === "box") { hand = !!data.box; box = data.box; size = 0; last.search = 0; }
   if (data.type === "whole") whole = true;

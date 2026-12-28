@@ -17,7 +17,7 @@ const frame = Demo.script({ us: US, them: THEM, champs, keyOf: (id) => id, bans:
  * Una corsia alla pari al minuto `at`, e poi si cambia una cosa alla volta.
  * down: { ruolo: secondi } nemici a terra; me, foe: ritocchi a chi gioca e all'avversario.
  */
-function lane({ role = "mid", at = 7 * 60, gold = 1400, hp = 80, me = {}, foe = {}, down = {}, seen = null, events = [], dragon = 900 } = {}) {
+function lane({ role = "mid", at = 7 * 60, gold = 1400, hp = 80, me = {}, foe = {}, down = {}, seen = null, events = [], dragon = 900, surf = null } = {}) {
   const raw = structuredClone(frame);
   raw.gameData.gameTime = at;
   raw.events.Events = events;
@@ -31,7 +31,7 @@ function lane({ role = "mid", at = 7 * 60, gold = 1400, hp = 80, me = {}, foe = 
   g.spot = seen === null ? null : { zone: seen, t: at - 10, how: "in un'uccisione" };
   const trip = S.trip({ ...g.me, minute: at / 60, foes: [], soon: dragon - at });
   const jungle = K.hunt(g);
-  return { g, trip, jungle, plan: R.plan({ g, trip, jungle }) };
+  return { g, trip, jungle, plan: R.plan({ g, trip, jungle, surf }) };
 }
 const kind = (o) => lane(o).plan?.kind;
 
@@ -165,4 +165,47 @@ test("nei consigli il recall prende il posto di \"puoi comprare\"", () => {
   assert.ok(ids(g).includes("back") && !ids(g).includes("part") && !ids(g).includes("buy"));
   g.time = 20 * 60;
   assert.ok(!ids(g).includes("back"));
+});
+
+test("se l'ondata si vede sulla minimappa, il consiglio non ha bisogno del se", () => {
+  const wave = (at, going = 0) => ({ surf: { top: null, mid: { at, going, eta: null, coming: false }, bot: null } });
+  const plain = lane().plan;
+  assert.match(plain.options[1], /^Se invece/);
+  // Sotto la loro torre: si parte subito, e pesa di piu'.
+  const crash = lane(wave("theirs")).plan;
+  assert.equal(crash.kind, "go");
+  assert.match(crash.title, /^Recall adesso: /);
+  assert.ok(crash.weight > plain.weight && crash.options.every((o) => !/^Se invece/.test(o)));
+  // Viene verso di te: prima si pulisce.
+  assert.match(lane(wave("half", -1)).plan.options[0], /viene verso di te.*Puliscila/);
+  assert.match(lane(wave("near")).plan.options[0], /è vicino alla tua torre/);
+  // A meta' e ferma, o ancora in arrivo: vale il consiglio di sempre.
+  assert.equal(lane(wave("half")).plan.options[0], plain.options[0]);
+  assert.equal(lane({ surf: { mid: { at: "half", going: null, eta: null, coming: true } } }).plan.options[1], plain.options[1]);
+  // Manca un'ondata all'oggetto: si resta, anche se questa e' gia' spinta.
+  const { trip } = lane();
+  assert.match(lane({ gold: trip.goal.left - 90, ...wave("theirs") }).plan.title, /^Ancora un'ondata/);
+});
+
+test("in giungla si dice dove l'ondata e' dalla vostra parte", () => {
+  const { g } = lane({ role: "jungle" });
+  const w = (at, going) => ({ at, going, eta: null, coming: false });
+  assert.equal(R.ripe(g, { top: w("near", 0), mid: w("half", 0), bot: w("ours", -1) }), "top");
+  // Se sta ripartendo verso di loro, o in corsia non c'e' nessuno, no.
+  assert.equal(R.ripe(g, { top: w("near", 1), mid: null, bot: null }), "");
+  g.them.players.find((p) => p.role === "top").dead = true;
+  assert.equal(R.ripe(g, { top: w("near", 0), mid: null, bot: null }), "");
+  assert.equal(R.ripe(g, null), "");
+});
+
+test("il consiglio di gank esce solo per chi gioca in giungla, e nei minuti giusti", () => {
+  const w = (at, going) => ({ at, going, eta: null, coming: false });
+  const surf = { top: w("near", 0), mid: null, bot: null };
+  const [ours, theirs] = [US, THEM].map((l) => C.analyze(l, champs));
+  const ids = (g) => K.advise(g, ours, theirs, 0.5, { surf }).tips.map((t) => t.id);
+  const { g } = lane({ role: "jungle" });
+  assert.ok(ids(g).includes("gank-top"));
+  assert.ok(!ids({ ...g, time: 15 * 60 }).includes("gank-top"));
+  assert.ok(!K.advise(g, ours, theirs, 0.5, {}).tips.some((t) => /^gank/.test(t.id)));
+  assert.ok(!ids(lane().g).some((id) => /^gank/.test(id)));
 });

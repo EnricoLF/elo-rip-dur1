@@ -229,12 +229,13 @@
    * p: probabilita' di vincere adesso.
    * stake: quanto conta ogni obiettivo (js/board.js), solo per ordinare i consigli:
    * comprende anche lo scontro appena vinto, quindi non si dice; jungle: da hunt();
-   * trip: cosa comprerebbe chi guarda tornando adesso, da js/shop.js.
+   * trip: cosa comprerebbe chi guarda tornando adesso, da js/shop.js; surf: le ondate
+   * viste sulla minimappa, da js/sight.js.
    * Ogni consiglio ha un `id` stabile, cosi' non lampeggia a ogni lettura,
    * piu' opzioni tra cui scegliere, e un `brief`: tutto in una frase sola, per il
    * riquadro sopra il gioco (al massimo 66 caratteri, due righe).
    */
-  function advise(g, us, them, p, { stake = {}, jungle = null, trip = null } = {}) {
+  function advise(g, us, them, p, { stake = {}, jungle = null, trip = null, surf = null } = {}) {
     const min = g.time / 60;
     const state = lead(p);
     const tips = [];
@@ -374,7 +375,13 @@
     }
 
     // Nei primi 14 minuti: quando tornare, e in corsia cosa fare prima con l'ondata.
-    const back = R.plan({ g, trip, jungle });
+    const back = R.plan({ g, trip, jungle, surf });
+    // Per chi gioca in giungla: la corsia dove l'ondata e' dalla vostra parte.
+    const gank = g.me?.role === "jungle" && !g.me.dead && min >= 3 && min < 14 && !(back && g.me.hp !== null && g.me.hp <= 25) ? R.ripe(g, surf) : "";
+    if (gank) add(52, `gank-${gank}`, `Gank in ${gank}: l'ondata è ${surf[gank].at === "ours" ? "sotto la" : "vicino alla"} vostra torre`, [
+      "Per prendere i minion devono allontanarsi dalla loro torre: la strada per scappare è più lunga.",
+      jungle?.spot && jungle.ago <= 45 && !jungle.p.dead ? `${jungle.p.name} è stato visto in ${jungle.place} ${Math.round(jungle.ago)} secondi fa.` : "Prima guarda se hanno già usato le fughe, e se c'è visione sul fiume.",
+    ], `Gank in ${gank}: l'ondata è dalla vostra parte`);
     if (back) tips.push({ weight: back.weight, id: `back-${back.kind}-${trip.goal.id}`, title: back.title, options: back.options, brief: back.brief, from: back.from.length ? back.from : null });
 
     // Oggetti: cosa si puo' finire adesso, e se conviene farlo prima di un obiettivo.

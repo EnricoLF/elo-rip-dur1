@@ -8,6 +8,7 @@
     "live": "node companion/server.mjs",
     "test": "node --test",
     "sync": "node tools/sync-ddragon.mjs",
+    "partite": "node tools/stats/scarica.mjs",
     "statistiche": "node tools/stats/tutto.mjs"
   },
   "engines": { "node": ">=20" }
