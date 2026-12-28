@@ -5,7 +5,7 @@ Due app in una per la stessa squadra di cinque su League of Legends:
 - **Per trollare**: a ognuno tocca un ruolo a caso e poi un campione a caso, adatto a quel ruolo. Si ispira al Team Randomizer di [elo.rip](https://elo.rip).
 - **Sul serio**: segue la draft vera dal client e dice chi bannare e chi scegliere, con numeri presi da partite vere.
 
-In tutte e due ci sono la stima di vittoria, il piano di squadra, gli oggetti da comprare e i consigli durante la partita. I due registri delle partite restano separati.
+In tutte e due ci sono la stima di vittoria, il piano di squadra, rune e oggetti da mettere nel client con un tasto, chi avete davanti, i consigli durante la partita sopra il gioco, un coach a cui fare domande e il riepilogo alla fine. I due registri delle partite restano separati.
 
 ## Come si usa
 
@@ -36,6 +36,17 @@ Con il client collegato (vedi sotto) la draft si riempie da sola: ban, scelte di
 
 Tutto resta salvato nel browser di chi lo usa.
 
+### Prima di giocare
+
+In tutte e due le modalità, appena hai un campione:
+
+- **Preparati**: rune, incantesimi, ordine delle abilità e oggetti, dalle partite vere di quel campione in quel ruolo. **Importa nel client** scrive una pagina di rune e un set di oggetti che cominciano con "Elo Rip:". Le tue pagine non si toccano; incantesimi e abilità li scegli tu.
+- **Contro chi**: quanto vince il tuo campione in quella corsia, chi è più forte all'inizio e a cosa stare attenti.
+- **Le squadre a confronto**: ingaggio, prima linea, controllo, distanza, protezione e fine partita, su un grafico.
+- **Dalle ultime partite**: grado, vittorie, KDA, campioni preferiti e cosa sapere di ognuno ("non gioca questo campione da almeno 18 partite", "4 perse di fila"). Nella selezione solo i vostri, dal caricamento tutti e dieci. Chi ha nascosto il nome non si cerca, e alla pagina non arrivano nomi.
+
+**Giocatori** cerca chiunque sul tuo server con il nome completo (Nome#EUW): grado, stile rispetto alla media del ruolo, campioni e ultime partite. **Il mio profilo** aggiunge la linea dei punti lega, un punto per ogni giorno in cui lo apri. Serve il client aperto.
+
 ## Come giocarla
 
 Per ogni formazione, in tutte e due le modalità: come si vince, come si affronta uno scontro, le sinergie, le tre fasi della partita, un compito a testa, **cosa comprare** e i punti deboli. Con i campioni nemici si aggiungono il confronto corsia per corsia e la stima di vittoria con le voci che la compongono.
@@ -56,22 +67,40 @@ Su Mac, o se Node.js c'è già: `npm run live`. Se il gioco è in una cartella i
 
 L'etichetta accanto al titolo dice a che punto è il collegamento: **Non collegato al gioco** vuol dire che la pagina non è quella di `Avvia.bat`, **Aspetto il client di LoL** che il client è chiuso, **In partita** che sta leggendo.
 
-### Sopra il gioco, con Tab
+### Sopra il gioco
 
-Il bottone **Mostra in gioco con Tab** apre un riquadro sopra il gioco. Si vede solo mentre tieni premuto Tab. A sinistra del tabellone ci sono i due consigli più importanti, una frase ciascuno, cosa comprare con le icone degli oggetti e il jungler nemico: il testo completo resta nella pagina. Sul tabellone c'è l'oro speso in oggetti: quello di ogni giocatore, la differenza con l'avversario dello stesso ruolo e il totale delle squadre in alto. La scelta resta salvata: dalla partita dopo parte da solo.
+Il bottone **Mostra sopra il gioco** apre sette riquadri: i due consigli più importanti, cosa comprare, il jungler nemico, il piano della partita (fino a 1:40), il vantaggio in oro con il grafico, chi avete davanti e la risposta del coach. All'inizio si vedono mentre tieni premuto Tab, tranne la risposta del coach che resta finché serve. Sul tabellone c'è l'oro speso in oggetti: quello di ogni giocatore, la differenza con l'avversario dello stesso ruolo e il totale delle squadre in alto. La scelta resta salvata: dalla partita dopo parte da solo.
 
+- **Ctrl+Maiusc+H** in partita sblocca i riquadri: si trascinano, si allargano dall'angolo, e il bottone in alto sceglie Spento, Con Tab o Sempre. Lo stesso si fa dalla pagina, in **Riquadri, avvisi, voce e clip**.
+- Seguono la finestra del gioco su qualsiasi schermo.
 - Solo Windows, con l'app aperta da `Avvia.bat`, la pagina aperta e il gioco **a schermo intero senza bordi**.
 - I bottoni ci sono anche prima di giocare, in **Dal vivo, dal client di LoL**. **Prova il riquadro** lo fa comparire per quattro secondi sullo schermo, senza partita: se lì si vede e in gioco no, quasi sempre il gioco è a schermo intero e lo copre. L'app lo legge nel file delle impostazioni del gioco (`Config\game.cfg`, senza modificarlo) e lo scrive accanto al bottone. Dopo che hai premuto Tab in partita, lì c'è scritto anche com'è andata.
 - Se premi Tab e non si vede niente, la pagina e la finestra nera dicono perché: gioco a schermo intero, un'altra finestra davanti, niente da mostrare, oppure Tab che non arriva perché il gioco è aperto come amministratore.
-- I clic passano attraverso e il gioco non perde mai il fuoco. Con Alt+Tab, o fuori dalla partita, non compare.
+- I clic passano attraverso, tranne mentre sposti i riquadri, e il gioco non perde mai il fuoco. Con Alt+Tab, o fuori dalla partita, non compare niente.
 - L'oro è una stima dal prezzo degli oggetti sul tabellone, perché il gioco dice alle app solo l'oro in tasca di chi gioca.
 - Le posizioni sul tabellone sono prese da uno screenshot a 1920×1080 e crescono con l'altezza dello schermo. Se da te cadono fuori posto, **Allinea i numeri** li sposta e li ingrandisce sopra un tuo screenshot, che resta nella pagina. La misura resta salvata.
 - Le righe seguono l'ordine in cui il gioco elenca i giocatori. Accanto a ogni numero c'è la faccia del campione: se non è quella della riga, vale la faccia. Quando in quella riga davanti c'è un altro ruolo, accanto alla differenza c'è la faccia dell'avversario giusto.
-- È una finestra di Windows separata: non entra nel processo del gioco, non ne legge la memoria e non preme tasti. Dei tasti guarda solo Tab e Alt. La compila al momento PowerShell da `companion/Overlay.cs`, senza scaricare niente. Se l'antivirus la blocca, il resto dell'app funziona lo stesso.
+- È una finestra di Windows separata: non entra nel processo del gioco, non ne legge la memoria e non preme tasti. Dei tasti guarda solo Tab, Alt, Ctrl+Maiusc+H e quello del coach, uno a scelta in una lista corta: mai le lettere che scrivi. La compila al momento PowerShell da `companion/Overlay.cs`, senza scaricare niente. Se l'antivirus la blocca, il resto dell'app funziona lo stesso.
 
 **Il rischio.** Riot scrive agli sviluppatori che le [sovrapposizioni basate sulle sue API](https://www.riotgames.com/en/DevRel/vanguard-faq) dovrebbero continuare a funzionare, ma non garantisce niente e non pubblica una lista di app ammesse. Chiede anche di registrare le app come questa sul suo [portale](https://developer.riotgames.com). Una finestra trasparente ai clic sopra il gioco è anche il modo in cui lavorano alcuni programmi vietati: non ci risultano punizioni per riquadri come questo, ma non possiamo escluderle.
 
 Per vedere tutto il resto senza il client c'è **Guarda una partita finta**.
+
+### Il coach
+
+In partita un **tocco su Canc** dice a voce la mossa di adesso. **Tenendolo premuto** si fa una domanda, al massimo dieci secondi: "cosa compro?", "dov'è il jungler?", "come gioco contro Zed?". La risposta si sente e resta nel suo riquadro. Le stesse cose si possono scrivere nella pagina. Il tasto si cambia nelle impostazioni, dove si scelgono anche voce e velocità.
+
+- Le risposte vengono dalle regole dell'app, senza internet. Quando non sa rispondere lo dice.
+- Il microfono si accende dalla pagina, e si ascolta solo mentre tieni premuto il tasto. Chrome ed Edge, se non sanno trascrivere sul computer, mandano la voce al loro servizio (Google o Microsoft).
+- **Con Claude**, se vuoi domande libere: apri anche `Avvia-coach.bat`, sullo stesso PC. La prima volta scarica la libreria e chiede una chiave, che si crea su [platform.claude.com](https://platform.claude.com) e resta in `coach/chiave.txt`. Chi ha già un accesso lo usa senza chiave: `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`.
+  - **Costa**: si paga ad Anthropic, stimiamo uno o due centesimi di dollaro a domanda. Al massimo 40 domande all'ora.
+  - **Cosa esce dal PC**: la domanda scritta e quello che si vede sul tabellone, cioè campioni, oggetti, punteggi e tempi. Nessun nome di giocatore. Anthropic conserva le richieste a questo modello per 30 giorni.
+  - Se Claude tarda più di sei secondi risponde l'app. Se il modello non può rispondere, prova da solo quello di riserva scelto da Anthropic.
+  - Provato con un Claude finto (`npm run prova` nella cartella `coach`), non ancora con quello vero.
+
+### Le clip
+
+Spente all'inizio. Accese da **Riquadri, avvisi, voce e clip**, salvano da sole penta, quadruple, obiettivi rubati e uccisioni in solitaria: da cinque secondi prima della prima uccisione a due dopo l'ultima, con l'audio del gioco se nella finestra di condivisione lo lasci passare, e mai il microfono. Usano lo stesso schermo condiviso della minimappa, quindi vanno accese prima di premere **Guarda la minimappa**. Restano le ultime trenta, solo in questo browser: **Scarica** quelle da tenere.
 
 ### Quando tornare in base
 
@@ -94,9 +123,9 @@ Al jungler si dice di tornare quando ha almeno 1.300 di oro da spendere o un ogg
 
 ### Com'è andata a te
 
-A fine partita, per chi ha l'app aperta: quando sei tornato in base e con quanto oro, per quanto tempo ne hai tenuto fermo in tasca, i minion al 10' rispetto al solito e le morti dopo cui loro hanno preso un obiettivo. Sotto c'è la lista dei consigli che hai visto, da segnare **Utile** o **Sbagliato**: serve a capire quali correggere.
+A fine partita, per chi ha l'app aperta: quando sei tornato in base e con quanto oro, per quanto tempo ne hai tenuto fermo in tasca, i minion al 10' rispetto al solito e le morti dopo cui loro hanno preso un obiettivo. Accanto ci sono il grafico dell'oro e i momenti che hanno deciso la partita ("Scontro vinto 3 a 1, poi un drago"). Sotto c'è la lista dei consigli che hai visto, da segnare **Utile** o **Sbagliato**: quelli segnati più volte come sbagliati scendono in lista.
 
-Restano le ultime dieci partite, in fondo a **Partite**, con **Scarica** e **Cancella tutto**. Stanno solo in questo browser e senza nomi di giocatori. Le partite sotto i 5 minuti non si tengono, e se l'app ha perso un pezzo di partita lo dice. "Loro hanno preso un obiettivo mentre eri a terra" è un fatto: che sia stato per quella morte, no.
+Restano le ultime cinquanta partite, in fondo a **Partite**, con **Scarica** e **Cancella tutto**. Lì si vede anche cosa si ripete nelle ultime dieci, per esempio l'oro tenuto fermo o le morti prima degli obiettivi: in partita i consigli su quelle cose salgono, finché non passano. Stanno solo in questo browser e senza nomi di giocatori. Le partite sotto i 5 minuti non si tengono, e se l'app ha perso un pezzo di partita lo dice. "Loro hanno preso un obiettivo mentre eri a terra" è un fatto: che sia stato per quella morte, no.
 
 ### A voce su Discord
 
@@ -122,7 +151,9 @@ Provato con un Discord finto (`npm run prova` nella cartella `bot`), non ancora 
 
 ### Regole di Riot
 
-Il programma legge soltanto, da due indirizzi locali: il client (`/lol-gameflow/v1/gameflow-phase` e `/lol-champ-select/v1/session`) e la [Live Client Data API](https://developer.riotgames.com/docs/lol) della partita. Non accetta partite, non sceglie campioni, non tocca la memoria del gioco e non manda niente fuori dal PC. Fa eccezione il bot Discord, se lo accendi: manda la sua voce nel canale.
+Il programma parla solo con due indirizzi di questo PC: il client di League of Legends e la [Live Client Data API](https://developer.riotgames.com/docs/lol) della partita. Dal client legge la selezione, chi è in partita, i gradi e le ultime partite. Ci scrive solo due cose, e solo quando premi **Importa nel client**: la sua pagina di rune e il suo set di oggetti. Non accetta partite, non sceglie campioni e non tocca la memoria del gioco.
+
+Fuori dal PC non manda niente, con tre eccezioni che accendi tu: il bot Discord manda la sua voce nel canale, il coach con Claude manda le domande ad Anthropic, e il microfono può passare dal servizio del browser.
 
 I consigli in partita usano solo ciò che i giocatori vedono già (tabellone, annunci, timer degli obiettivi) e propongono più strade. È comunque una zona grigia: Riot non approva le app che [dettano le azioni](https://x.com/RiotGamesDevRel/status/1961628936665964578) e tra i vantaggi scorretti cita quelle che [traggono conclusioni al posto di chi gioca](https://support-leagueoflegends.riotgames.com/hc/en-us/articles/225266848-Third-Party-Applications). Non ci sono i tempi di ultimate e incantesimi nemici, che le [regole per le app esterne](https://support-developer.riotgames.com/hc/en-us/articles/22698698001939-League-of-Legends) vietano: meglio non aggiungerli. Riot chiede anche di registrare sul suo [portale](https://developer.riotgames.com) le app che usano l'API del client, che non è supportata ufficialmente e può cambiare senza preavviso.
 
@@ -130,7 +161,14 @@ I consigli in partita usano solo ciò che i giocatori vedono già (tabellone, an
 
 ### Leggere la minimappa
 
-Spenta all'inizio di ogni sessione. Nel riquadro **Il loro jungler** si preme **Guarda la minimappa**, si sceglie lo schermo dove si gioca e, quando compare l'icona del loro jungler, l'app dice dove: "Lee Sin, fossa del drago". Solo il fatto: nessun consiglio e nessuna percentuale partono da qui.
+Spenta all'inizio di ogni sessione. Nel riquadro **Il loro jungler** si preme **Guarda la minimappa** e si sceglie lo schermo dove si gioca. Da lì l'app segue le icone dei cinque nemici, e segnala:
+
+- **Il loro jungler**: appena compare dice dove, "Lee Sin, fossa del drago", e gli mette un anello viola attorno.
+- **Pericolo in corsia**: un nemico che non è il tuo avversario arriva vicino alla tua corsia. Anello rosso, cornice della minimappa che pulsa e un lampo ai bordi dello schermo. Si può aggiungere un suono.
+- **Nemici in giro**: un nemico di corsia si vede lontano dalla sua, nei primi quindici minuti. Anello arancione.
+- **Dove può essere il jungler**, spenta all'inizio: quando sparisce, colora la minimappa dove è più probabile che sia, da 50% a 400% di intensità.
+
+Ogni avviso si spegne da solo nelle impostazioni. Segnalano quello che si vede già sullo schermo, senza dire cosa fare. Gli anelli si vedono con **Mostra sopra il gioco** acceso.
 
 - Servono Chrome o Edge su PC, l'app aperta da `Avvia.bat` e il gioco **a schermo intero senza bordi**.
 - La minimappa si trova da sola, se sta in basso a destra. Se l'hai spostata, o se non ci riesce, **Indica dov'è la minimappa** la fa segnare a mano.
@@ -142,7 +180,9 @@ Spenta all'inizio di ogni sessione. Nel riquadro **Il loro jungler** si preme **
 
 **Il rischio.** Riot non ha approvato questa funzione. Tra i vantaggi scorretti cita le informazioni nascoste di proposito e le conclusioni tratte al posto di chi gioca; sulla minimappa letta dallo schermo non abbiamo trovato una regola esplicita. C'è però chi, pubblicando un [modello simile](https://huggingface.co/boboyes/leagueoflegends-minimap-detection), avverte che usarlo in partita viola i termini di Riot e porta al ban permanente. L'app non fa nulla per nascondersi. La scelta è di chi gioca: meglio chiedere prima a Riot dal suo [portale](https://developer.riotgames.com) e provarla in una partita personalizzata.
 
-**Quanto ci prende.** Provata solo su [minimappe ricostruite](https://huggingface.co/datasets/boboyes/leagueoflegends-minimap), mai su una partita vera. Su 97 immagini mai usate per regolarla trova in un solo sguardo il 73% dei nemici (il 79% se nessuno li copre), sempre nel posto giusto, e segnala per sbaglio 3 campioni assenti su 776. Guarda quattro volte al secondo, e un riconoscimento incerto deve ripetersi. Con uno schermo finto, dall'icona alla voce passano 0,1-0,7 secondi. Con i colori per daltonici riconosce meno, perché usa anche l'anello rosso dei nemici.
+La mappa di calore è la parte più delicata: è una stima di dove sta qualcuno che non si vede. Per questo parte spenta.
+
+**Quanto ci prende.** Provata solo su [minimappe ricostruite](https://huggingface.co/datasets/boboyes/leagueoflegends-minimap), mai su una partita vera. Su 97 immagini mai usate per regolarla trova in un solo sguardo il 73% dei nemici (il 79% se nessuno li copre), sempre nel posto giusto, e segnala per sbaglio 3 campioni assenti su 776. Guarda quattro volte al secondo, e un riconoscimento incerto deve ripetersi. Con uno schermo finto, dall'icona alla voce passano 0,1-0,7 secondi. Anelli, lampo rosso e calore finiscono anche nello schermo condiviso, ma non lo confondono: su 120 facce disegnate da noi ne riconosce 119 con tutto acceso, e 114 con il calore al massimo. Con i colori per daltonici riconosce meno, perché usa anche l'anello rosso dei nemici.
 
 ## Da dove vengono i numeri
 
@@ -157,6 +197,9 @@ Ogni modello è stato costruito sulle partite più vecchie e provato su quelle s
 | Valore degli obiettivi (`js/board.js`) | Quanto va meglio del previsto chi lo prende, nelle partite ancora aperte | Drago 9 punti, Barone 18, inibitore 23. Comprende anche lo scontro appena vinto, quindi è gonfiato: serve solo a ordinare i consigli e non si mostra |
 | Oggetti, minion, jungler (`js/builds.js`, `js/shop.js`) | Ogni acquisto è confrontato con le probabilità che la squadra aveva già in quel minuto, a parità di campione, ruolo e momento, e corretto per il tipo di squadra nemica. 35 milioni di acquisti in 223.523 partite | Da soli, senza guardare il matchup: chi compra il consigliato va meglio di 0,5 punti (±0,08) |
 | Oggetti nel matchup (`js/matchups.js`) | Per ogni oggetto, quanto lo si compra in più o in meno e quanto rende contro quell'avversario di corsia e contro ognuno degli altri quattro. Con poche partite l'effetto è tirato verso zero | Nel 20% di partite più recenti, a parità di campione e di avversario: 0,76 punti (±0,08). Su una finestra precedente il miglioramento era più piccolo, da 0,39 a 0,51 |
+| Rune, incantesimi e abilità (`js/runes.js`) | Le pagine più usate per campione e ruolo, con quanto si vince. 223.523 partite | Sono conteggi: chi sceglie una pagina rara può essere semplicemente più esperto |
+| Dove va il jungler (`js/prowl.js`) | Da dove si è visto a dove si trova un minuto dopo, per lato della mappa e fase | Su partite mai viste indovina il terzo di mappa nel 49,7% dei casi. Dire "è ancora lì vicino" arriva al 47,8%: il guadagno è piccolo |
+| Stile di un giocatore (`js/style.js`) | Media e scarto per ruolo di combattimenti, minion, visione, obiettivi, danni e morti. 11.685 partite | Un confronto con la media, non un voto |
 | Rischio per la torre (`js/recall.js`) | Regressione su vantaggio, minuto e avversario a terra, una per corsia. 651.800 recall in 115.657 partite | Costruita su metà delle partite e provata sull'altra metà: tra previsto e vero ci sono al massimo 4 punti |
 
 Cosa aspettarsi davvero:
@@ -179,9 +222,13 @@ python3 -I tools/stats/matchups.py STORIA item.json profili.json
 npm run sync
 zcat matches.jsonl.gz | python3 -I tools/stats/lanes.py CORSIE 3
 python3 -I tools/stats/recall.py CORSIE
+zcat matches.jsonl.gz | python3 -I tools/stats/setup.py PREPARA 3
+python3 -I tools/stats/pages.py PREPARA/setup.pkl runesReforged.json summoner.json champion.json
+node tools/sync-runes.mjs
+zcat matches.jsonl.gz | head -n 12000 | python3 -I tools/stats/style.py js/style.js
 ```
 
-`item.json` è quello italiano di [Data Dragon](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/it_IT/item.json).
+I file `item.json`, `runesReforged.json`, `summoner.json` e `champion.json` sono quelli italiani di [Data Dragon](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/it_IT/item.json).
 
 ## Metterlo online
 
@@ -204,11 +251,20 @@ python3 -I tools/stats/recall.py CORSIE
 | `js/serious.js` | La draft della modalità seria |
 | `js/plan.js`, `js/live.js` | Sezioni "Come giocarla" e "Dal vivo" |
 | `js/eye.js`, `js/eye-worker.js`, `js/sight.js` | Lettura della minimappa: riconoscimento, lavoro in disparte, pannello |
-| `js/overlay.js`, `js/align.js` | Cosa scrivere nel riquadro sopra il gioco e sul tabellone; come allineare i numeri |
-| `js/diary.js`, `js/review.js` | Riepilogo a fine partita e ultime partite viste |
+| `js/alarm.js`, `js/heat.js`, `js/prowl.js` | Pericoli e nemici in giro; dove può essere il jungler, con i suoi numeri |
+| `js/overlay.js`, `js/panels.js`, `js/align.js` | Cosa scrivere sopra il gioco e sul tabellone; riquadri e avvisi; come allineare i numeri |
+| `js/setup.js`, `js/intel.js`, `js/prep.js`, `js/runes.js` | Rune e oggetti da importare, chi si ha davanti, il pannello prima della partita |
+| `js/scout.js`, `js/people.js`, `js/style.js` | I dieci in campo e la ricerca di un giocatore |
+| `js/ask.js`, `js/voice.js` | Risposte alle domande; voce, microfono e tasto del coach |
+| `js/gold.js`, `js/charts.js` | Il vantaggio in oro, i momenti della partita e i grafici |
+| `js/moments.js`, `js/clips.js` | Quali giocate salvare, e la registrazione |
+| `js/diary.js`, `js/habits.js`, `js/review.js` | Riepilogo a fine partita, cosa si ripete, ultime partite viste |
 | `js/demo.js` | La partita finta |
 | `companion/server.mjs`, `Avvia.bat` | Il programma che si collega al client |
-| `companion/overlay.mjs`, `companion/overlay.ps1`, `companion/Overlay.cs` | Il riquadro sopra il gioco, solo per Windows |
+| `companion/client.mjs` | Cosa si scrive nel client e cosa si legge di chi gioca |
+| `companion/overlay.mjs`, `companion/overlay.ps1`, `companion/Overlay.cs` | Le finestre sopra il gioco, solo per Windows |
+| `companion/feed.mjs` | Come i programmi a parte trovano l'app aperta |
+| `coach/`, `Avvia-coach.bat` | Il coach con Claude, con la sua libreria a parte |
 | `bot/`, `Avvia-discord.bat` | Il bot Discord, con le sue librerie a parte |
 | `js/team.js` | Cosa si dice a voce a tutta la squadra |
 | `js/audio.js` | Effetti sonori sintetizzati |

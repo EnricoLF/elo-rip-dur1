@@ -470,6 +470,7 @@ footer p { max-width: 1166px; margin: 0 auto 6px; }
 .align p { max-width: 70ch; }
 .alignfile, .alignsize { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 .alignsize { margin: 0 0 14px; }
+.prefs .alignsize input { flex: 1; min-width: 0; }
 .alignsize input { width: min(320px, 50vw); accent-color: var(--gold-2); }
 .align canvas { cursor: move; }
 .eyepick canvas { display: block; width: 100%; margin: 14px 0; cursor: crosshair; touch-action: none; }
@@ -534,7 +535,7 @@ footer p { max-width: 1166px; margin: 0 auto 6px; }
 .figure { margin: 0; max-width: 760px; }
 .chart { display: block; width: 100%; height: auto; overflow: visible; }
 .chart text { fill: var(--grey); font: 500 14px "Barlow", system-ui, sans-serif; }
-.chart .now { fill: var(--gold-1); font-weight: 600; }
+.chart .now { fill: var(--gold-1); font-weight: 600; paint-order: stroke; stroke: var(--hex, #0a1428); stroke-width: 5px; stroke-linejoin: round; }
 .chart .grid, .chart .axis { fill: none; stroke: #2a3038; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .chart .axis { stroke: #59606b; }
 .chart .mid { fill: none; stroke: #7f8591; stroke-width: 1.5; }

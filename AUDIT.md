@@ -14,15 +14,15 @@ L'obiettivo è portarla pronta alla prima prova in una **partita personalizzata*
 
 ## Cosa esaminare
 
-- Repository pubblico: `https://github.com/EnricoLF/elo-rip-dur1`, branch `claude/busy-brown-i05kr2`, ultimo commit. Il branch `main` è vuoto o quasi: non guardare quello.
+- Repository pubblico: `https://github.com/EnricoLF/elo-rip-dur1`, branch `claude/quirky-pasteur-xjdd6b`, ultimo commit. Il branch `main` è vuoto o quasi: non guardare quello.
 - Scrivi all'inizio del rapporto il commit che hai esaminato.
 - **Prima il rapporto, in sola lettura**: niente modifiche, commit, issue o pull request. Le correzioni si fanno dopo, solo quando te lo chiedo, su un branch separato e con un test per ognuna.
 - Non collegarti a un client di League of Legends vero, non usare account Riot e non aggirare Vanguard. Per il client c'è un sostituto finto nei test.
 
 ## Come avviarla
 
-- Nessuna dipendenza npm e nessuna compilazione. Serve Node.js 20 o più recente.
-- `npm test`: test delle regole, senza browser. Dovrebbero essere 54.
+- L'app non ha dipendenze npm e non si compila. Serve Node.js 20 o più recente. Solo `bot/` e `coach/`, facoltativi, hanno le loro librerie.
+- `npm test`: test delle regole, senza browser. Dovrebbero essere 130.
 - `npm run live -- --no-open`: programma locale su `http://127.0.0.1:4321`. Senza client l'app funziona comunque; **Guarda una partita finta** mostra draft e partita.
 - `tests/fake-client.js` simula client e partita: con `serve` e `watch` di `companion/server.mjs` si prova tutto il percorso.
 - Aprire `index.html` da file deve bastare per tutto, tranne il collegamento al client.
@@ -35,23 +35,32 @@ Sito statico in italiano, JavaScript senza librerie, più un piccolo programma l
 2. **Sul serio.** Legge la draft dal client mentre avviene (ban, scelte dichiarate e confermate, turno) e consiglia ban e scelte con la variazione stimata della probabilità di vittoria e i motivi. Si può compilare a mano. Tiene conto dei campioni che ognuno sa giocare e deduce i ruoli dei nemici.
 3. **Come giocarla**, in entrambe: come si vince, scontri, sinergie, fasi, compiti, oggetti, punti deboli, corsie, stima di vittoria scomposta.
 4. **In partita**, in entrambe: probabilità di vittoria dalla situazione, valore degli obiettivi, consigli, il proprio prossimo acquisto con l'oro mancante e il motivo contro quell'avversario di corsia, acquisti degli altri, minion rispetto al solito, jungler nemico, lettura a voce, esito registrato a fine partita. Durante la partita il pannello sta in cima alla pagina e deve bastare un alt-tab per leggerlo. L'etichetta `#linkChip` dice lo stato del collegamento.
-5. **Lettura della minimappa** (nuova, spenta all'inizio). Il giocatore condivide lo schermo dal browser; un worker trova la minimappa, riconosce l'icona del jungler nemico e ne dice il posto a voce. Deve dire solo il fatto, senza consigli.
+5. **Lettura della minimappa** (spenta all'inizio). Il giocatore condivide lo schermo dal browser; un worker trova la minimappa e riconosce le icone dei cinque nemici. Dice a voce dove si vede il jungler, segnala chi arriva vicino alla corsia e chi gira lontano dalla sua. A parte, e spenta all'inizio, una mappa di calore stima dove può essere il jungler quando sparisce.
+6. **Prima della partita**: rune, incantesimi, abilità e oggetti da scrivere nel client con un bottone; il matchup; il confronto tra squadre; grado e ultime partite di chi è in campo, senza nomi. Ricerca di un giocatore.
+7. **Sopra il gioco** (solo Windows): sette riquadri spostabili, numeri sul tabellone, anelli e cornice sulla minimappa, lampo rosso ai bordi.
+8. **Coach a richiesta**: un tasto per la mossa di adesso o per una domanda a voce. Risponde con regole locali, oppure con Claude se si avvia il programma a parte con la propria chiave.
+9. **Dopo la partita**: grafico dell'oro, momenti decisivi, cose che si ripetono nelle ultime dieci, clip delle giocate migliori (spente all'inizio).
 
 ## Mappa del codice
 
 | Parte | File |
 | --- | --- |
-| Programma locale: client, partita, server HTTP ed eventi | `companion/server.mjs`, `Avvia.bat` |
+| Programma locale: client, partita, server HTTP ed eventi | `companion/server.mjs`, `companion/client.mjs`, `Avvia.bat` |
+| Finestre sopra il gioco | `companion/overlay.mjs`, `companion/overlay.ps1`, `companion/Overlay.cs`, `js/overlay.js`, `js/panels.js`, `js/align.js` |
+| Programmi facoltativi: Discord e Claude | `bot/`, `coach/`, `companion/feed.mjs`, `Avvia-discord.bat`, `Avvia-coach.bat` |
 | Estrazione casuale | `js/draft.js`, `js/champions.js` |
 | Composizione, sinergie, danni | `js/comp.js`, `js/traits.js`, `js/damage.js` |
 | Stima della draft, scelte e ban | `js/odds.js`, `js/advisor.js`, `js/stats.js` |
 | Partita in corso | `js/coach.js`, `js/board.js` |
 | Oggetti e minion | `js/shop.js`, `js/builds.js`, `js/matchups.js` |
-| Minimappa | `js/eye.js` (riconoscimento), `js/eye-worker.js` (cattura), `js/sight.js` (pannello) |
+| Minimappa | `js/eye.js` (riconoscimento), `js/eye-worker.js` (cattura), `js/sight.js` (pannello), `js/alarm.js` (avvisi), `js/heat.js` e `js/prowl.js` (mappa di calore) |
+| Preparazione e scouting | `js/setup.js`, `js/intel.js`, `js/prep.js`, `js/scout.js`, `js/people.js` |
+| Coach a richiesta | `js/ask.js`, `js/voice.js` |
+| Oro, riepilogo, clip | `js/gold.js`, `js/charts.js`, `js/diary.js`, `js/habits.js`, `js/review.js`, `js/moments.js`, `js/clips.js` |
 | Interfaccia | `index.html`, `css/style.css`, `js/app.js`, `js/plan.js`, `js/serious.js`, `js/live.js`, `js/demo.js`, `js/audio.js` |
 | Dati e addestramento | `tools/stats/`, `tools/sync-ddragon.mjs`, `tools/sync-map.mjs` |
 
-`js/stats.js`, `js/board.js`, `js/damage.js`, `js/builds.js`, `js/matchups.js`, `js/ddragon.js` e `js/mapicons.js` sono generati: valuta chi li genera e la coerenza dei valori, non lo stile.
+`js/stats.js`, `js/board.js`, `js/damage.js`, `js/builds.js`, `js/matchups.js`, `js/runes.js`, `js/prowl.js`, `js/style.js`, `js/ddragon.js` e `js/mapicons.js` sono generati: valuta chi li genera e la coerenza dei valori, non lo stile.
 
 ## Affermazioni da mettere alla prova
 
@@ -66,9 +75,13 @@ Sito statico in italiano, JavaScript senza librerie, più un piccolo programma l
 **Minimappa**
 - 73% dei nemici trovati in uno sguardo, nessun posto sbagliato, 3 falsi su 776, su 97 immagini **ricostruite** mai usate per la taratura.
 - Da 0,1 a 0,7 secondi dall'icona alla voce, con uno schermo finto.
+- Mappa di calore: su partite mai viste indovina il terzo di mappa nel 49,7% dei casi, contro il 47,8% di "è ancora lì vicino". Il guadagno basta per mostrarla?
 
 **Sicurezza e privacy**
-- Il programma locale legge soltanto, ascolta solo su `127.0.0.1` e non manda niente fuori dal PC.
+- Il programma locale ascolta solo su `127.0.0.1` e non manda niente fuori dal PC. Nel client scrive solo la sua pagina di rune e il suo set di oggetti, su richiesta, senza toccare quelli di chi gioca.
+- Fuori dal PC esce qualcosa solo con le parti accese apposta: la voce del bot Discord, le domande a Claude (senza nomi di giocatori), la voce mandata dal browser al suo servizio di trascrizione.
+- Dei tasti si guardano solo Tab, Alt, Ctrl+Maiusc+H e quello del coach. Il microfono ascolta solo con il tasto premuto e non finisce nelle clip.
+- La chiave di Claude resta in `coach/chiave.txt` e non arriva mai alla pagina.
 - La password del client non arriva mai alla pagina.
 - Le immagini dello schermo non escono dal browser.
 
@@ -79,7 +92,7 @@ Sito statico in italiano, JavaScript senza librerie, più un piccolo programma l
 3. **Statistica.** Fughe di informazione tra addestramento e prova, confusione tra causa ed effetto (chi è avanti compra prima), campioni con pochi dati, somma di voci correlate, calibrazione agli estremi, valori assurdi in casi rari. Cerca frasi dell'interfaccia più sicure dei numeri che hanno dietro.
 4. **Consigli di gioco.** Prova almeno dieci situazioni diverse e segnala consigli sbagliati, contraddittori, ripetitivi, impossibili o arrivati tardi. Controlla che gli acquisti cambino con l'avversario di corsia e che il motivo scritto sia vero, poi oggetti incompatibili, stivali doppi, inventario pieno, oro insufficiente.
 5. **Minimappa.** Falsi allarmi, icone sovrapposte, ping, scale e lati diversi, più monitor, HDR, colori per daltonici, minimappa girata per la squadra rossa se il gioco lo consente, alt-tab, perdita della condivisione, avvisi ripetuti, consumo di CPU e memoria in una partita di 40 minuti.
-6. **Regole di Riot.** Cerca le regole ufficiali aggiornate e citale con il link e la data. Classifica ogni funzione come consentita, incerta o vietata: lettura della draft, consigli su scelte e ban, consigli in partita, valore degli obiettivi, jungler, minimappa, voce. Verifica che README e interfaccia descrivano il rischio in modo onesto. Se una fonte non è raggiungibile, scrivilo.
+6. **Regole di Riot.** Cerca le regole ufficiali aggiornate e citale con il link e la data. Classifica ogni funzione come consentita, incerta o vietata: lettura della draft, consigli su scelte e ban, import di rune e oggetti, scouting, consigli in partita, valore degli obiettivi, jungler, minimappa, avvisi di pericolo, mappa di calore, coach con Claude, voce. Verifica che README e interfaccia descrivano il rischio in modo onesto. Se una fonte non è raggiungibile, scrivilo.
 7. **Interfaccia.** Telefono e computer, tastiera, lettore di schermo, contrasto, movimento ridotto, testi italiani, stati vuoti e di errore, chiarezza per chi non conosce il progetto.
 8. **Qualità.** Doppioni, codice morto, funzioni fragili, prestazioni, test che non dimostrano quello che dichiarano, parti senza test, differenze tra README e codice.
 
@@ -108,7 +121,7 @@ Cosa devi produrre:
 
 ## C. Monitoraggio e miglioramenti
 
-Oggi l'app **non registra niente** di quello che vede o dice: dopo una partita resta solo il risultato. Progetta un registro di sessione, senza costruirlo:
+Oggi, a fine partita, restano nel browser il risultato, i recall, i minion, le morti, l'oro, i momenti decisivi e i consigli mostrati con il voto di chi gioca (ultime cinquanta partite). **Non resta niente** di quello che si legge dalla minimappa. Progetta un registro di sessione che copra quello che manca, senza costruirlo:
 
 1. **Cosa salvare**: ora di gioco, consigli mostrati e letti, avvistamenti con posto e punteggio, minimappa trovata o persa, tempo di ogni lettura, errori, collegamento perso, probabilità stimata nel tempo, oggetti consigliati e comprati. Per ogni voce spiega a quale domanda risponde; togli quelle che non servono.
 2. **Privacy**: solo sul PC di chi gioca, esportabile con un gesto, senza nomi dei giocatori. Le immagini della minimappa solo se chi gioca lo chiede.
@@ -122,7 +135,8 @@ Non riportarli come scoperte, ma dicci se sono più gravi di come li descriviamo
 
 - Niente è mai stato provato con un client vero o in una partita vera: solo con client, partite e schermi finti.
 - Nel repository non ci sono test automatici del browser. Le prove con Chromium sono state fatte durante lo sviluppo e non sono incluse.
-- `Avvia.bat` non è mai stato eseguito su Windows.
+- `Avvia.bat`, `Avvia-discord.bat` e `Avvia-coach.bat` non sono mai stati eseguiti su Windows in queste prove. Le finestre sopra il gioco sono state provate con Wine, su una finestra finta.
+- Il coach è stato provato con un Claude finto, il bot con un Discord finto.
 - L'API del client non è supportata ufficialmente da Riot e può cambiare.
 - La lettura della minimappa non è approvata da Riot.
 - L'archivio di partite usato per le statistiche non dichiara una licenza; nel repository ci sono solo medie.
