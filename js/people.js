@@ -47,6 +47,13 @@
     stop = !on;
     if (on) pull(); else { list = []; state = { key: "", all: 0, done: false }; }
   }
+  // La selezione e' piu' svelta del giro qui sopra: chi ha appena scelto si vede subito.
+  function picks(us) {
+    for (const p of list) {
+      const now = p.side === "us" && us.find((s) => s.cell === p.cell);
+      if (now && now.champ !== p.champ) { p.champ = now.champ; p.id = champOf(now.champ); }
+    }
+  }
   const card = (p) => S.read(p.raw, p.champ, role.get(p.id) || "");
   const seat = (f) => list.find(f) || null;
 
@@ -116,7 +123,7 @@
   $("findMe").onclick = () => look({ do: "me" }, true);
 
   window.EloPeople = {
-    post, follow, panel, headline, note, seat, card,
+    post, follow, picks, panel, headline, note, seat, card,
     wire(h) { ({ changed } = h); },
     // Chi gioca in che ruolo, da quello che si sa in quel momento.
     roles(pairs) { role.clear(); for (const [id, r] of pairs) role.set(id, r); },

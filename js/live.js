@@ -89,6 +89,7 @@
   // Chi sei e chi c'e', per il pannello di preparazione.
   function lineups(sel) {
     const seats = sel.us.map((s) => ({ id: champOf(s.champ), role: s.role, cell: s.cell }));
+    PEOPLE.picks(sel.us);
     C.seatRoles(seats, champs, likes).forEach((role, i) => { seats[i].role ||= role; });
     const them = C.guessRoles(sel.them.map((s) => champOf(s.champ)).filter(Boolean), champs, likes);
     const us = seats.filter((s) => s.id && s.role).map(({ id, role }) => ({ id, role }));

@@ -157,6 +157,25 @@ test("il testo per la finestra sta in una riga, senza caratteri che la rompano",
   assert.ok(encode(Array(50).fill({ title: "x".repeat(9000), lines: Array(50).fill("y".repeat(9000)) })).length < 36000);
 });
 
+test("la minimappa per la finestra: solo posti e numeri sensati", async () => {
+  const { encodeMap } = await load();
+  const box = { x: 1622, y: 781, s: 290, w: 1920, h: 1080 };
+  const grid = "0Zz_-".repeat(80);
+  assert.equal(encodeMap({ box, pulses: [{ kind: 0, x: 0.5294, y: 0.52 }, { kind: 9, x: 0, y: 0 }, { kind: 1, x: 2, y: 0 }], frame: true, alarm: 3, heat: { force: 150, grid } }), `\u00031622,781,290,1920,1080\u001e0,529,520\u001e1\u001e3\u001e150,${grid}`);
+  assert.equal(encodeMap({ box, pulses: "no", alarm: -1, heat: { force: 900, grid } }), "\u00031622,781,290,1920,1080\u001e\u001e0\u001e0\u001e");
+  assert.equal(encodeMap({ box, heat: { force: 100, grid: grid + "\n" } }).split("\u001e").at(-1), "");
+  for (const b of [null, { ...box, s: 1e6 }, { ...box, x: "1" }, { ...box, w: 0 }]) assert.equal(encodeMap({ box: b }), "\u0003");
+});
+
+test("le scelte per la finestra: un tasto della lista e riquadri con un posto", async () => {
+  const { encodeSetup } = await load();
+  const pane = { id: "oro", label: "Vantaggio\u001f in oro", mode: 2, moved: true, x: 590, y: 150, w: 356 };
+  assert.equal(encodeSetup({ key: 46, glow: true, panes: [pane, { ...pane, id: "Oro!" }, { ...pane, mode: 5 }] }), "\u000446,1\u001eoro\u001fVantaggio in oro\u001f2,1,590,150,356");
+  // Un tasto fuori lista resta spento: non si guardano le lettere che si scrivono.
+  assert.equal(encodeSetup({ key: 65 }), "\u00040,0");
+  assert.equal(encodeSetup({ key: "constructor" }), "\u00040,0");
+});
+
 test("la finestra si apre su richiesta, riceve gli aggiornamenti e si chiude", async () => {
   const { serve, overlay } = await load();
   const s = await stage(serve, overlay);

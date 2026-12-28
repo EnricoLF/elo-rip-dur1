@@ -578,6 +578,7 @@ footer p { max-width: 1166px; margin: 0 auto 6px; }
 /* ---------- chi c'e' in partita ---------- */
 .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 26px clamp(24px, 4vw, 60px); align-items: start; }
 .scout { margin-top: 30px; padding-top: 26px; border-top: 1px solid var(--gold-4); }
+.prep + .scout { margin-top: 0; padding-top: 0; border-top: 0; }
 .people li { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--gold-4); }
 .people > li > .ico, .signature .ico, .profile td .ico { width: 48px; height: 48px; border: 1px solid var(--gold-3); background-origin: content-box; }
 .people .blank { background: var(--black); }
@@ -731,6 +732,8 @@ footer p { max-width: 1166px; margin: 0 auto 6px; }
   .lanes td { width: 37%; }
   .time, .draft, .match, .duel { grid-template-columns: minmax(0, 1fr); }
   .draft { gap: 26px; }
+  .people li { grid-template-columns: 48px minmax(0, 1fr); }
+  .people .side { grid-column: 2; justify-items: start; }
   .odds { width: auto; }
   .livetools .ghost { flex: 0 1 auto; padding-inline: 14px; }
   .tabs button { padding: 4px 11px; }

@@ -96,3 +96,43 @@ test("la pagina risponde solo a questo PC e solo con i file dell'app", async () 
     second.close();
   } finally { page.close(); }
 });
+
+test("domande e risposte del coach passano solo tra la pagina e il suo programma", async () => {
+  const { serve } = await load();
+  const page = await serve({ port: 0 });
+  const url = page.url.slice(0, -1);
+  const post = (p, body, headers = {}) => fetch(url + p, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+  const ask = { id: 1, text: "Cosa\nfaccio?", state: { minuto: "3:00" } };
+  // Una riga dopo l'altra, da una linea che resta aperta.
+  async function* follow(p, stop) {
+    const res = await fetch(url + p, { signal: stop.signal });
+    let text = "";
+    for await (const part of res.body.pipeThrough(new TextDecoderStream())) {
+      text += part;
+      for (let end; (end = text.indexOf("\n\n")) >= 0; text = text.slice(end + 2)) yield text.slice(0, end);
+    }
+  }
+  const until = async (it, re) => { for (;;) { const { value, done } = await it.next(); if (done) assert.fail("linea chiusa"); if (re.test(value)) return value; } };
+  const [one, two] = [new AbortController(), new AbortController()];
+  try {
+    // Senza programma collegato la pagina lo sa, e nessuno puo' rispondere al suo posto.
+    assert.deepEqual(await (await post("/coach", ask, { origin: url })).json(), { ok: false });
+    assert.equal((await post("/coach/answer", { id: 1, text: "ciao" })).status, 403);
+
+    const live = follow("/live", one);
+    await until(live, /^event: coach\ndata: 0/);
+    const feed = follow("/coach/feed", two);
+    const next = until(feed, /^data: /);
+    await until(live, /^event: coach\ndata: 1/);
+    assert.deepEqual(await (await post("/coach", ask, { origin: url })).json(), { ok: true });
+    assert.deepEqual(JSON.parse((await next).slice(6)), { ...ask, text: "Cosa faccio?" });
+    assert.equal((await post("/coach/answer", { id: 1, text: "Drago.\u001e", end: true })).status, 204);
+    assert.deepEqual(JSON.parse((await until(live, /^event: risposta/)).split("data: ")[1]), { id: 1, text: "Drago.", end: true, error: "" });
+
+    // Un sito aperto nel browser non puo' ne' chiedere ne' rispondere.
+    for (const origin of ["https://sito-cattivo.it", url]) assert.equal((await post("/coach/answer", { id: 1, text: "x" }, { origin })).status, 403);
+    assert.equal((await post("/coach", ask, { origin: "https://sito-cattivo.it" })).status, 403);
+    assert.equal((await post("/client", { do: "roster" })).status, 403);
+    assert.equal((await post("/coach", { id: "1", text: "x" }, { origin: url })).status, 400);
+  } finally { one.abort(); two.abort(); page.close(); }
+});
