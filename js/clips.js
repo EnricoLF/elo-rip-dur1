@@ -132,8 +132,16 @@
       doing = `Preparo le clip: ${i + 1} di ${list.length}. Lascia aperta questa pagina.`;
       draw();
       try {
-        await seen();
-        const blob = await trim(parts);
+        // Una scheda nascosta non disegna: se succede a meta', si rifa' da capo.
+        let blob = null;
+        for (let n = 0; n < 4 && !blob; n++) {
+          await seen();
+          let gone = false;
+          const note = () => { gone ||= document.hidden; };
+          document.addEventListener("visibilitychange", note);
+          const made = await trim(parts).finally(() => document.removeEventListener("visibilitychange", note));
+          if (!gone) blob = made;
+        }
         if (blob?.size) await store("readwrite", (s) => s.put({ id: `${Date.now()}-${w.key}`, at: Math.round(w.b), title: w.title, kind: w.kind, champ: w.champ, min: w.min, blob }));
       } catch { trouble = "Una clip non si è salvata: forse manca spazio sul disco."; }
     }
@@ -162,7 +170,7 @@
         await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; });
         // Un video appena registrato non sa quanto dura finche' non lo si scorre.
         if (!Number.isFinite(v.duration)) await new Promise((ok) => { v.ontimeupdate = () => { v.ontimeupdate = null; ok(); }; v.currentTime = 1e7; });
-        const end = Math.min(p.b, Number.isFinite(v.duration) ? v.duration : p.b);
+        const end = Number.isFinite(v.duration) && v.duration > p.a + 0.5 ? Math.min(p.b, v.duration) : p.b;
         await new Promise((ok) => { v.onseeked = ok; v.currentTime = Math.min(p.a, Math.max(0, end - 0.1)); });
         // Con questo collegamento il suono va solo nella clip, non nelle casse.
         sound.createMediaElementSource(v).connect(to);

@@ -176,26 +176,47 @@
     <div class="wrap two">
       <div>
         <h2>Dal vivo, dal client di LoL</h2>
-        <p class="lead">La pagina può leggere la draft e la partita mentre succedono: scelte e ban consigliati, stima di vittoria, cosa comprare con l'oro che hai, quanto vale ogni obiettivo e dove si è visto il loro jungler.</p>
+        <p class="lead">La pagina può leggere la draft e la partita mentre succedono: scelte e ban consigliati, rune e oggetti già pronti nel client, chi avete davanti, cosa comprare con l'oro che hai, quanto vale ogni obiettivo e i pericoli che si vedono sulla minimappa.</p>
         <button type="button" class="ghost" id="demo">Guarda una partita finta</button>
       </div>
       <div>
         <ol class="steps" id="howto">
-          <li><a href="https://github.com/EnricoLF/elo-rip-dur1/archive/refs/heads/claude/exciting-allen-o2jh68.zip" target="_blank" rel="noopener">Scarica lo zip</a> sul PC Windows di chi gioca e scompattalo.</li>
+          <li><a href="https://github.com/EnricoLF/elo-rip-dur1/archive/refs/heads/claude/quirky-pasteur-xjdd6b.zip" target="_blank" rel="noopener">Scarica lo zip</a> sul PC Windows di chi gioca e scompattalo.</li>
           <li>Fai doppio clic su <b>Avvia.bat</b> e lascia aperta la finestra nera.</li>
           <li>Si apre questa stessa pagina: da lì in poi si collega da sola a ogni partita.</li>
         </ol>
         <p id="linkState" role="status" hidden></p>
         <div id="glassHome">
           <div class="glass" id="glass" hidden>
-            <button type="button" class="ghost" id="overlay" aria-pressed="false">Mostra in gioco con Tab</button>
+            <button type="button" class="ghost" id="overlay" aria-pressed="false">Mostra sopra il gioco</button>
             <button type="button" class="ghost" id="trial">Prova il riquadro</button>
             <button type="button" class="ghost" id="align" hidden>Allinea i numeri</button>
             <p class="fine" id="overlayNote" role="status" hidden></p>
           </div>
         </div>
-        <p class="fine">Legge soltanto. Non accetta partite, non sceglie campioni e non tocca la memoria del gioco. In partita usa solo quello che vedete già sul tabellone; la minimappa la guarda solo se glielo chiedi tu, dallo schermo che condividi.</p>
+        <p class="fine">Non accetta partite, non sceglie campioni e non tocca la memoria del gioco. Nel client scrive solo rune e oggetti, quando premi "Importa nel client". In partita usa quello che vedete già sul tabellone; la minimappa la guarda solo se glielo chiedi tu, dallo schermo che condividi.</p>
       </div>
+    </div>
+    <div class="wrap">
+      <details id="prefs" hidden>
+        <summary>Riquadri, avvisi, voce e clip</summary>
+        <div class="prefs" id="prefsMore"></div>
+        <div class="prefs"></div>
+      </details>
+    </div>
+  </section>
+
+  <section class="band search" id="cerca" hidden>
+    <div class="wrap">
+      <h2>Giocatori</h2>
+      <p class="lead">Grado, stile e campioni preferiti di chiunque giochi sul tuo server. Li dà il client di League of Legends aperto su questo PC.</p>
+      <form id="find">
+        <input type="search" id="findName" placeholder="Nome#EUW" aria-label="Nome del giocatore, con il cancelletto" autocomplete="off" maxlength="40">
+        <button class="ghost">Cerca</button>
+        <button type="button" class="ghost" id="findMe">Il mio profilo</button>
+      </form>
+      <p class="fine" id="findSay" role="status"></p>
+      <div id="found"></div>
     </div>
   </section>
 
@@ -249,6 +270,7 @@
       <p class="lead" id="gamesText"></p>
       <ol id="games"></ol>
       <button type="button" class="line" id="more" hidden>Mostra tutte</button>
+      <div class="clips" id="clips" hidden></div>
       <div class="review" id="review" hidden></div>
     </div>
   </section>
@@ -274,16 +296,35 @@
 <script src="js/shop.js"></script>
 <script src="js/recall.js"></script>
 <script src="js/coach.js"></script>
+<script src="js/runes.js"></script>
+<script src="js/style.js"></script>
+<script src="js/setup.js"></script>
+<script src="js/intel.js"></script>
+<script src="js/scout.js"></script>
+<script src="js/prowl.js"></script>
+<script src="js/heat.js"></script>
+<script src="js/eye.js"></script>
+<script src="js/alarm.js"></script>
+<script src="js/gold.js"></script>
+<script src="js/moments.js"></script>
+<script src="js/habits.js"></script>
+<script src="js/ask.js"></script>
 <script src="js/demo.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/app.js"></script>
+<script src="js/charts.js"></script>
 <script src="js/plan.js"></script>
 <script src="js/serious.js"></script>
 <script src="js/sight.js"></script>
+<script src="js/panels.js"></script>
 <script src="js/overlay.js"></script>
 <script src="js/align.js"></script>
 <script src="js/diary.js"></script>
 <script src="js/team.js"></script>
+<script src="js/voice.js"></script>
+<script src="js/people.js"></script>
+<script src="js/prep.js"></script>
+<script src="js/clips.js"></script>
 <script src="js/review.js"></script>
 <script src="js/live.js"></script>
 </body>

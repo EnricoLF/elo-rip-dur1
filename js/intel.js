@@ -54,7 +54,17 @@
     return { foe, wr: duel?.wr ?? null, gold: duel?.gold ?? null, lines };
   }
 
-  const api = { brief };
+  /*
+   * Il piano da leggere nel caricamento e nel primo minuto: { title, lines }, oppure
+   * null. style da comp.analyze(); setup da setup.plan(); focus: la cosa su cui
+   * lavorare, da js/habits.js.
+   */
+  function opening({ brief: b = null, style = null, setup = null, focus = "" }) {
+    const lines = [...(b ? b.lines.slice(0, 2) : []), style ? style.line : "", setup?.max.length ? `Abilità: ${setup.max.join(" > ")}` : "", focus ? `Oggi: ${focus[0].toLowerCase()}${focus.slice(1)}` : ""].filter(Boolean);
+    return lines.length ? { title: style ? `Piano: ${style.title[0].toLowerCase()}${style.title.slice(1)}` : "Il piano", lines } : null;
+  }
+
+  const api = { brief, opening };
   if (node) module.exports = api;
   else root.EloIntel = api;
 })(typeof window !== "undefined" ? window : this);

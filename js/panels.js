@@ -64,7 +64,7 @@
   let calm = null;            // la mappa di calore di adesso, per non rifarla sempre
   let lastSeen = null;        // da dove far partire il jungler: { x, y, at }
   let grave = false;
-  const alpha = (grid, force) => Uint8ClampedArray.from(grid, (c) => Math.min(200, (H.ABC.indexOf(c) * force) / 63));
+  const alpha = (grid, force) => Uint8ClampedArray.from(grid, (c) => Math.min(200, (H.ABC.indexOf(c) * force) / 40));
 
   // Dove puo' essere il loro jungler: solo se adesso non si vede e non e' a terra.
   function heat(g, time, now) {
@@ -129,7 +129,7 @@
     const row = ([id, label]) => {
       const s = el("select", { onchange: () => { cfg.panes[id].mode = +s.value; change(); } }, ...MODE.map((t, i) => el("option", { value: i, textContent: t })));
       s.value = cfg.panes[id].mode;
-      return el("li", { className: "row" }, el("label", {}, el("b", { textContent: label }), s));
+      return el("li", { className: "pane" }, el("label", {}, el("b", { textContent: label }), s));
     };
     const key = el("select", { onchange: () => { cfg.key = +key.value; change(); } }, ...Object.entries(keys).map(([v, t]) => el("option", { value: v, textContent: t })));
     key.value = cfg.key;
@@ -138,7 +138,7 @@
     box.lastElementChild.replaceChildren(
       el("div", {}, el("h3", { textContent: "Riquadri sopra il gioco" }),
         el("p", { className: "fine", textContent: "In partita, Ctrl+Maiusc+H li sblocca: si trascinano, si allargano dall'angolo, e il bottone in alto sceglie quando si vedono." }),
-        el("ul", { className: "panes" }, ...PANES.map(row), el("li", { className: "row" }, el("label", {}, el("b", { textContent: "Tasto del coach" }), key))),
+        el("ul", { className: "panes" }, ...PANES.map(row), el("li", { className: "pane" }, el("label", {}, el("b", { textContent: "Tasto del coach" }), key))),
         button("Rimetti tutto al suo posto", () => { cfg.panes = fresh().panes; change(); draw(); })),
       el("div", {}, el("h3", { textContent: "Avvisi dalla minimappa" }),
         el("p", { className: "fine", textContent: "Funzionano mentre l'app guarda la minimappa. Segnalano solo chi si vede già lì." }),

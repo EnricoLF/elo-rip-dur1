@@ -49,17 +49,17 @@
   }
 
   /*
-   * points: [[x, y]]; zero: due colori sopra e sotto lo zero; marks: [{ x, side,
-   * text }], i momenti da segnare; x e y: come scrivere i valori; base: per una
-   * linea sola, un limite sotto. Ritorna un elemento, oppure "" se i punti sono pochi.
+   * points: [[x, y]]; zero: due colori sopra e sotto lo zero, con i loro nomi in
+   * sides e almeno least di altezza; marks: [{ x, side,
+   * text }], i momenti da segnare; x e y: come scrivere i valori. Ritorna un elemento, oppure "" se i punti sono pochi.
    */
-  function line({ points, zero = false, marks = [], x: sx, y: sy, label, height = 190 }) {
+  function line({ points, zero = false, sides = ["Avanti voi", "Avanti loro"], least = 500, marks = [], x: sx, y: sy, label, height = 190 }) {
     if (points.length < 2) return "";
     const [W, H, L, T, B] = [720, height, 8, 14, 24];
     const xs = points.map((p) => p[0]);
     const ys = points.map((p) => p[1]);
     const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
-    let [y0, y1] = zero ? [-Math.max(500, ...ys.map(Math.abs)), Math.max(500, ...ys.map(Math.abs))] : [Math.min(...ys), Math.max(...ys)];
+    let [y0, y1] = zero ? [-Math.max(least, ...ys.map(Math.abs)), Math.max(least, ...ys.map(Math.abs))] : [Math.min(...ys), Math.max(...ys)];
     if (!zero) { const pad = Math.max(10, (y1 - y0) * 0.15); y0 -= pad; y1 += pad; }
     const X = (v) => L + ((v - x0) / (x1 - x0 || 1)) * (W - L * 2);
     const Y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
@@ -72,10 +72,13 @@
       for (const [k, c] of [["a", US], ["b", THEM]]) box.append(svg("g", { "clip-path": `url(#${id}${k})` },
         svg("path", { d: `${path}L${X(x1)} ${z}L${X(x0)} ${z}Z`, fill: c, "fill-opacity": 0.16 }), svg("path", { d: path, fill: "none", stroke: c, "stroke-width": 2, "stroke-linejoin": "round" })));
       box.append(svg("line", { x1: L, x2: W - L, y1: z, y2: z, class: "axis" }));
-      box.append(svg("text", { x: L, y: T + 8, text: "Avanti voi" }), svg("text", { x: L, y: H - B - 4, text: "Avanti loro" }));
+      box.append(svg("text", { x: L, y: T + 8, text: sides[0] }), svg("text", { x: L, y: H - B - 4, text: sides[1] }));
     } else box.append(svg("path", { d: path, fill: "none", stroke: LONE, "stroke-width": 2, "stroke-linejoin": "round" }));
     for (const k of [0, 0.5, 1]) box.append(svg("text", { x: L + k * (W - L * 2), y: H - 6, "text-anchor": ["start", "middle", "end"][k * 2], text: sx(x0 + k * (x1 - x0)) }));
     for (const m of marks) if (m.x >= x0 && m.x <= x1) box.append(svg("circle", { cx: X(m.x), cy: Y(near(points, m.x)[1]), r: 5, fill: m.side === "us" ? US : m.side === "them" ? THEM : "#a9a593", class: "ring" }));
+    // Il valore di adesso, sempre scritto.
+    const last = Y(ys.at(-1));
+    box.append(svg("text", { x: W - L, y: last > T + 26 ? last - 9 : last + 20, "text-anchor": "end", class: "now", text: sy(ys.at(-1)) }));
     // Una riga che segue il puntatore e si ferma sul punto piu' vicino.
     const hair = svg("line", { y1: T, y2: H - B, class: "hair", visibility: "hidden" });
     const spot = svg("circle", { r: 5, fill: "#f0e6d2", class: "ring", visibility: "hidden" });

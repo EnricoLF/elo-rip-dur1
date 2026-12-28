@@ -723,7 +723,7 @@ public class EloOverlay
             for (int i = 0; i < heat.Length; i++)
             {
                 int v = Math.Max(0, STEPS.IndexOf(heat[i]));
-                small.SetPixel(i % n, i / n, Color.FromArgb(Math.Min(200, v * heatForce / 63), 150, 90, 255));
+                small.SetPixel(i % n, i / n, Color.FromArgb(Math.Min(200, v * heatForce / 40), 150, 90, 255));
             }
             using (ImageAttributes edges = new ImageAttributes())
             {

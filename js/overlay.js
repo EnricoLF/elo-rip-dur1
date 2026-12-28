@@ -80,7 +80,7 @@
     const pics = (ids) => ids.map((id) => shelf.get(id)).filter((n) => n !== undefined);
     const names = [...SHOP.names(whole ? trip.buy.slice(1) : trip.buy), ...(trip.ward ? [trip.ward.name] : [])];
     const parts = whole ? trip.buy.slice(1) : trip.buy;
-    return { tone: "", title: { icons: pics([goal.id]), text: whole ? `Compra ${goal.name}` : `${goal.name}: mancano ${thousands(trip.left - trip.rest)}` }, lines: [
+    return { pane: "spesa", tone: "", title: { icons: pics([goal.id]), text: whole ? `Compra ${goal.name}` : `${goal.name}: mancano ${thousands(trip.left - trip.rest)}` }, lines: [
       names.length ? { icons: pics(parts).slice(0, 4), text: `${whole ? "Poi" : "Ora"}: ${names.join(", ")}` } : "",
       trip.quick ? { icons: pics([trip.quick.id]), text: `Oppure subito ${trip.quick.name}` } : "",
     ].filter(Boolean) };
@@ -88,24 +88,35 @@
 
   /*
    * g: partita da coach.js; tips: consigli in ordine di peso; trip: la spesa da
-   * shop.js; jungler: { name, text, seen } da js/live.js, text vuoto se non si sa.
-   * Tab si tiene premuto un attimo: una frase per consiglio, il resto e' nella
-   * pagina. Restituisce i blocchi dall'alto in basso: [{ tone, title, lines }].
+   * shop.js; jungler: { name, text, seen } da js/live.js, text vuoto se non si sa;
+   * line: il vantaggio in oro nel tempo, da js/gold.js; foes: [{ name, text }], cosa
+   * sapere di chi avete davanti; plan: { title, lines } da js/intel.js; answer: il
+   * blocco del coach, da js/voice.js. Una frase per consiglio, il resto e' nella
+   * pagina. Restituisce i blocchi dall'alto in basso: [{ pane, tone, title, lines }].
    */
-  function blocks({ g, tips = [], trip = null, jungler = null }) {
-    if (!g || g.result) return [];
-    // L'acquisto ha il suo blocco. Il recall c'e' sempre, anche se non e' tra i primi due.
-    const list = tips.filter((t) => !/^(buy|part)-/.test(t.id));
-    const two = [list[0], list.slice(1).find((t) => /^back-/.test(t.id)) || list[1]].filter(Boolean);
-    const out = two.map((t, i) => ({ tone: i ? "" : "first", title: t.brief || t.title, lines: [] }));
-    const buy = purchase(trip);
-    if (buy) out.push(buy);
-    // Se il jungler e' gia' in uno dei due consigli non serve ripeterlo.
-    if (jungler?.text && !two.some((t) => /^jg-/.test(t.id))) out.push({ tone: jungler.seen ? "alert" : "", title: `${jungler.name}: ${jungler.text}`, lines: [] });
+  const EARLY = 100;      // dopo questi secondi il piano ha detto quello che doveva
+  function blocks({ g = null, tips = [], trip = null, jungler = null, line = [], foes = [], plan = null, answer = null }) {
+    const out = [];
+    if (g?.result) return out;
+    if (plan && (!g || g.time < EARLY)) out.push({ pane: "piano", tone: "", title: plan.title, lines: plan.lines });
+    if (g) {
+      // L'acquisto ha il suo blocco. Il recall c'e' sempre, anche se non e' tra i primi due.
+      const list = tips.filter((t) => !/^(buy|part)-/.test(t.id));
+      const two = [list[0], list.slice(1).find((t) => /^back-/.test(t.id)) || list[1]].filter(Boolean);
+      out.push(...two.map((t, i) => ({ pane: "consigli", tone: i ? "" : "first", title: t.brief || t.title, lines: [] })));
+      const buy = purchase(trip);
+      if (buy) out.push(buy);
+      // Se il jungler e' gia' in uno dei due consigli non serve ripeterlo.
+      if (jungler?.text && !two.some((t) => /^jg-/.test(t.id))) out.push({ pane: "jungler", tone: jungler.seen ? "alert" : "", title: `${jungler.name}: ${jungler.text}`, lines: [] });
+      const n = line.at(-1) || 0;
+      if (g.time >= 180 && line.length > 2) out.push({ pane: "oro", tone: "", title: Math.abs(n) < 100 ? "Oro in oggetti: pari" : `${n > 0 ? "Avanti" : "Indietro"} di ${thousands(n)} in oggetti`, lines: [{ graph: line }] });
+    }
+    if (foes.length) out.push({ pane: "nemici", tone: "", title: "Chi avete davanti", lines: foes.map((f) => `${f.name}: ${f.text[0].toLowerCase()}${f.text.slice(1)}`) });
+    if (answer) out.push(answer);
     return out;
   }
 
-  const api = { blocks, board, tags };
+  const api = { blocks, board, tags, total };
   if (node) module.exports = api;
   else root.EloOverlay = api;
 })(typeof window !== "undefined" ? window : this);

@@ -16,6 +16,13 @@
   const ALIGN = window.EloAlign;
   const REVIEW = window.EloReview;
   const TEAM = window.EloTeam;
+  const PREP = window.EloPrep;
+  const PEOPLE = window.EloPeople;
+  const PANELS = window.EloPanels;
+  const VOICE = window.EloVoice;
+  const CLIPS = window.EloClips;
+  const GOLD = window.EloGold;
+  const HABITS = window.EloHabits;
   const likes = window.EloAdvisor.likes(window.EloStats);
   const IN_GAME = /^(GameStart|InProgress|Reconnect)$/;
 
@@ -31,6 +38,12 @@
   let lastGame = null;
   // La partita vera che stiamo seguendo: { time, ts, had, line, question, brief }.
   let match = null;
+  // Le due squadre come si erano viste nella selezione: { me, us, them }.
+  let picked = null;
+  // Il vantaggio in oro di questa partita, un punto ogni dieci secondi.
+  let gold = [];
+  // Quello che serve al coach per rispondere, dall'ultima lettura.
+  let ctx = null;
 
   /* ---------- selezione dei campioni ---------- */
 
@@ -73,11 +86,39 @@
       el("div", {}, el("b", { textContent: title }), el("span", { textContent: sub })), extra || "");
   }
 
+  // Chi sei e chi c'e', per il pannello di preparazione.
+  function lineups(sel) {
+    const seats = sel.us.map((s) => ({ id: champOf(s.champ), role: s.role, cell: s.cell }));
+    C.seatRoles(seats, champs, likes).forEach((role, i) => { seats[i].role ||= role; });
+    const them = C.guessRoles(sel.them.map((s) => champOf(s.champ)).filter(Boolean), champs, likes);
+    const us = seats.filter((s) => s.id && s.role).map(({ id, role }) => ({ id, role }));
+    const mine = seats.find((s) => s.cell === sel.me);
+    PEOPLE.roles([...us, ...them].map((x) => [x.id, x.role]));
+    return { me: mine?.id && mine.role ? { id: mine.id, role: mine.role } : null, us, them };
+  }
+  function prepare(sel) {
+    picked = lineups(sel);
+    const { us, them } = picked;
+    return [PREP.panel({ ...picked, a: C.analyze(us, champs), b: C.analyze(them, champs), can: linked && !demo }), demo ? "" : PEOPLE.panel()];
+  }
+  // Nel caricamento il client dice gia' tutti e dieci; se no resta la selezione.
+  function loading() {
+    if (!picked) return;
+    const { us, them } = picked;
+    $("liveBody").replaceChildren(PREP.panel({ ...picked, a: C.analyze(us, champs), b: C.analyze(them, champs), can: false }), PEOPLE.panel());
+  }
+  // Il piano per il caricamento e il primo minuto.
+  function opening() {
+    if (!picked?.me || demo) return null;
+    const { setup, brief } = PREP.gather(picked);
+    return window.EloIntel.opening({ brief, setup, style: C.analyze(picked.us, champs)?.style, focus: REVIEW.habits().find((x) => x.bad)?.title });
+  }
+
   // Nella modalita' seria la selezione riempie il tavolo, che fa gia' vedere tutto.
   function followDraft(sel) {
     const out = window.EloSerious.feed(sel, !!demo);
     title("Selezione dei campioni", out.line);
-    $("liveBody").replaceChildren();
+    $("liveBody").replaceChildren(...prepare(sel));
     if (out.tip) speak(out.tip);
   }
 
@@ -94,6 +135,7 @@
     }
     title("Selezione dei campioni", us?.style ? `${us.style.title}. ${us.style.line}` : "Aspetto le prime scelte.");
     const banList = (ids, who) => ids.length ? el("p", { className: "bans" }, el("span", { textContent: who }), ...ids.filter(Boolean).map((id) => { const n = champIcon(id); n.title = champs.get(id).name; return n; })) : "";
+    const [ready, people] = prepare(sel);
     $("liveBody").replaceChildren(el("div", { className: "draft" },
       el("div", {}, el("h3", { textContent: "Voi" }),
         el("ul", { className: "seats" }, ...s.rows.map((r) => {
@@ -109,7 +151,7 @@
           if (!f) li.className = "soft";
           return li;
         })), them ? split(them.phys) : "", banList(s.bans.them, "Ban"))),
-      us && them ? duel(us, them) : el("p", { className: "fine", textContent: "Il confronto parte appena scelgono il primo campione." }));
+      ready, el("div", { className: "draft" }, us && them ? duel(us, them) : el("p", { className: "fine", textContent: "Il confronto parte appena scelgono il primo campione." })), people);
   }
 
   /* ---------- partita ---------- */
@@ -126,6 +168,8 @@
     const chance = O.now(L, g, draft ? draft.z + draft.team.e : 0).p;
     // Una partita nuova riparte da zero: gli avvistamenti di prima non valgono.
     if (lastGame && g.time < lastGame.time - 30) mark = null;
+    const diff = g.rift ? OVER.total(g.us) - OVER.total(g.them) : 0;
+    if (g.rift && !g.result) GOLD.feed(gold, g.time, diff);
     lastGame = { time: g.time, at: Date.now() };
     const foes = g.them.players.filter((p) => p.id).map((p) => ({ id: p.id, role: p.role, items: p.items, dmg: champs.get(p.id)?.dmg }));
     const buys = new Map(g.us.players.filter((p) => p.id).map((p) => [p.id, SHOP.next({ id: p.id, role: p.role, items: p.items, minute: g.time / 60, foes })]));
@@ -133,8 +177,20 @@
     const jungle = K.hunt(g, sighted(g));
     const soon = g.next ? Math.min(...[g.next.dragon, g.next.baron].map((t) => t - g.time).filter((t) => t > 0)) : Infinity;
     const trip = g.me?.id ? SHOP.trip({ ...g.me, minute: g.time / 60, foes, soon }) : null;
-    const { state: lead, tips } = K.advise(g, us, them, chance, { stake: L.stake, jungle, trip });
-    if (!demo) { follow(g); REVIEW.feed(g, tips); }
+    const { state: lead, tips: raws } = K.advise(g, us, them, chance, { stake: L.stake, jungle, trip });
+    // Le cose che sbagli piu' spesso, e i consigli che hai bocciato, cambiano l'ordine.
+    const tips = demo ? raws : HABITS.order(raws, REVIEW.habits(), REVIEW.past());
+    const story = GOLD.story(g);
+    PEOPLE.roles([...g.us.players, ...g.them.players].map((p) => [p.id, p.role]));
+    if (!demo) {
+      follow(g);
+      REVIEW.feed(g, tips, { gold, story });
+      PANELS.game(g);
+      CLIPS.game(g);
+    }
+    if (!g.result && ctx?.g?.me?.id !== g.me?.id) opened = opening();
+    ctx = { g, tips, trip, lead, chance, gold: diff, champs, setup: g.me?.id ? window.EloSetup.plan({ id: g.me.id, role: g.me.role }) : null, focus: demo ? "" : REVIEW.habits().find((x) => x.bad)?.title,
+      jungler: jungle && { name: jungle.p.name, text: nearby(jungle) }, guess: likely(jungle) };
     if (g.result) finish(g);
     const question = !demo && g.result && match.question;
     title(!g.result ? lead.text : !demo && match.brief ? "Partita finita" : g.result === "W" ? "Vittoria" : "Sconfitta", ended || us.style?.line || "", K.mmss(g.time));
@@ -153,19 +209,46 @@
     $("liveOdds").replaceChildren(el("strong", { textContent: Math.round(chance * 100) + "%" }), el("span", { textContent: "di vittorie da una situazione così" }));
     // Un colpo d'occhio: cosa fare, cosa comprare, dov'e' il loro jungler. Il resto sotto.
     $("liveBody").replaceChildren(
-      question ? el("div", { className: "asked" }, ...question.map(([text, act]) => el("button", { type: "button", className: "ghost", textContent: text, onclick: act }))) : "",
+      question ? el("div", { className: "choose" }, ...question.map(([text, act]) => el("button", { type: "button", className: "ghost", textContent: text, onclick: act }))) : "",
       g.result ? (!demo && REVIEW.panel()) || "" : el("div", { className: "glance" },
         el("ul", { className: "tips" }, ...tips.map(card)),
         purchase(g, buys, trip),
         jungle ? tracker(jungle) : g.rift && EYE?.can && linked && !demo ? el("div", { className: "tracker" }, el("h3", { textContent: "Minimappa" }), EYE.panel) : ""),
+      g.result ? "" : el("div", { className: "sides deck" }, VOICE.panel, flow(g, story)),
       el("div", { className: "match" }, g.result ? "" : mates(g, buys),
-        el("div", {}, score, draft ? el("p", { className: "fine", textContent: `La draft dava ${Math.round(draft.p * 100)}%. Danni fisici: voi ${Math.round(us.phys * 100)}%, loro ${Math.round(them.phys * 100)}%.` }) : "")));
+        el("div", {}, score, draft ? el("p", { className: "fine", textContent: `La draft dava ${Math.round(draft.p * 100)}%. Danni fisici: voi ${Math.round(us.phys * 100)}%, loro ${Math.round(them.phys * 100)}%.` }) : "")),
+      demo ? "" : PEOPLE.panel());
     // Si legge anche dalla barra delle applicazioni, senza aprire la pagina.
     document.title = g.result ? NAME : `${first.title} | ${K.mmss(g.time)}`;
     if (!g.result && first) speak(first);
     // Alla squadra solo quello che si sa dal tabellone: ne' minimappa ne' cose di uno solo.
     if (!g.result && !demo && bot && aloud) toTeam(K.advise(g, us, them, chance, { stake: L.stake, jungle: K.hunt(g), trip: null }).tips);
-    if (!demo) inGame(OVER.blocks({ g, tips, trip, jungler: jungle && { name: jungle.p.name, text: nearby(jungle), seen: !!jungle.spot?.eye && !!EYE.now() } }), OVER.tags(OVER.board(g), ALIGN.fit()));
+    glassText = () => [OVER.blocks({ g, tips, trip, jungler: jungle && { name: jungle.p.name, text: nearby(jungle), seen: !!jungle.spot?.eye && !!EYE.now() },
+      line: GOLD.line(gold), foes: PEOPLE.headline(), plan: opened, answer: VOICE.block() }), OVER.tags(OVER.board(g), ALIGN.fit())];
+    if (!demo) inGame(...glassText());
+  }
+  // Cosa scrivere sopra il gioco adesso: si rifa' anche quando risponde solo il coach.
+  let glassText = () => [[], []];
+  let opened = null;
+
+  // Il grafico resta lo stesso elemento finche' non c'e' un punto nuovo, o finche'
+  // qualcuno lo sta leggendo.
+  let graph = { key: "", node: "" };
+  function flow(g, story) {
+    if (!g.rift || gold.length < 3) return "";
+    const key = `${gold[0][0]} ${gold.length} ${story.length}`;
+    if (graph.key !== key && !(graph.node && graph.node.matches(":hover, :focus-within"))) {
+      const open = !!graph.node && !!graph.node.querySelector("details[open]");
+      graph = { key, node: el("div", { className: "flow" }, el("h3", { textContent: "Vantaggio in oro" }), REVIEW.goldChart(gold, story, 150)) };
+      if (open) graph.node.querySelector("details").open = true;
+    }
+    return graph.node;
+  }
+  // Dove puo' essere adesso il loro jungler, a parole.
+  function likely(jungle) {
+    if (!jungle?.odds || jungle.p.dead) return "";
+    const top = Math.max(...jungle.odds);
+    return `Adesso è più probabile in ${K.PLACE[jungle.odds.indexOf(top)]}, ${Math.round(top * 100)} per cento.`;
   }
 
   const upper = (t) => t[0].toUpperCase() + t.slice(1);
@@ -269,6 +352,8 @@
     if (over) return;
     over = true;
     ended = "";
+    // I punti lega cambiano qualche secondo dopo la fine.
+    if (!demo) setTimeout(PEOPLE.note, 45000);
     const mine = current();
     if (demo || !mine) return;
     const m = match;
@@ -286,7 +371,7 @@
         m.question = null;
         if (yes) { m.brief = false; write(); } else m.line = "Va bene, nel registro non cambia niente.";
         $("liveLine").textContent = ended = m.line;
-        $("liveBody").querySelector(".asked")?.remove();
+        $("liveBody").querySelector(".choose")?.remove();
         render();
       };
       m.brief = ask === "short";
@@ -308,18 +393,16 @@
     $("voice").textContent = voice ? "Voce accesa" : "Leggi ad alta voce";
     if (voice) talk("Va bene, vi leggo i consigli importanti."); else synth.cancel();
   };
-  function talk(text, rate = 1) {
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = rate;
-    u.lang = "it-IT";
-    u.voice = synth.getVoices().find((v) => v.lang.startsWith("it")) || null;
-    synth.speak(u);
-  }
+  const talk = (text, rate) => VOICE.talk(text, { rate });
   // Gli avvistamenti hanno la precedenza sul resto, e sono sempre a voce.
   EYE?.wire({
-    tell(text, urgent) { if (!synth) return; if (urgent) synth.cancel(); talk(text, urgent ? 1.15 : 1); },
+    tell(text, urgent) { if (!urgent) talk(text); else if (PANELS.on("voice")) VOICE.talk(text, { rate: 1.15, over: true }); },
     changed() { if (!demo && state?.game) render(); },
+    moved() { PANELS.tick(); },
+    shared(stream) { CLIPS.share(stream); if (!stream) PANELS.tick(); },
   });
+  // La risposta del coach compare subito, senza aspettare la prossima lettura.
+  VOICE.wire({ context: () => ctx, changed() { if (!demo && state?.game) inGame(...glassText()); } });
   // Solo le novita' che contano, e la stessa cosa non prima di tre minuti.
   function speak(tip) {
     if (!voice || tip.weight < 50 || synth.speaking || Date.now() - (said.get(tip.id) || 0) < 180000) return;
@@ -353,7 +436,7 @@
   let shown = "";
   const NOTE = {
     opening: "Apro il riquadro.",
-    on: "In partita tieni premuto Tab: a sinistra compaiono i consigli, sul tabellone l'oro speso in oggetti da ognuno, e tutto sparisce quando lo lasci. Il gioco deve essere a schermo intero senza bordi.",
+    on: "In partita tieni premuto Tab: compaiono i riquadri e, sul tabellone, l'oro speso in oggetti da ognuno. Con Ctrl+Maiusc+H li sposti. Il gioco deve essere a schermo intero senza bordi.",
     error: "Windows non ha aperto il riquadro. Il motivo è scritto nella finestra nera di Avvia.bat. Puoi riprovare con il bottone.",
   };
   const RISK = " Riot non ha approvato quest'app: il rischio per l'account è di chi gioca.";
@@ -361,12 +444,13 @@
     try {
       const res = await fetch("/overlay", body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
       if (res.ok) glass = await res.json();
+      if (glass.keys) PANELS.keys(glass.keys);
     } catch { /* programma chiuso: se ne accorge gia' il collegamento */ }
     if (glass.state === "error") wanted = false;
     $("glass").hidden = !glass.can;
     $("align").hidden = !wanted;
     $("overlay").setAttribute("aria-pressed", wanted);
-    $("overlay").textContent = wanted ? "In gioco con Tab: acceso" : "Mostra in gioco con Tab";
+    $("overlay").textContent = wanted ? "Sopra il gioco: acceso" : "Mostra sopra il gioco";
     // Se con Tab non si e' visto niente, prima il motivo.
     const on = glass.state === "on";
     const note = wanted || glass.state === "error" ? ((on && (glass.why || glass.seen)) || NOTE[glass.state] || "") + (on ? RISK : "") : "";
@@ -379,7 +463,7 @@
     wanted = on;
     shown = "[]";
     try { localStorage.setItem(KEEP, on ? "1" : ""); } catch { /* vale per questa volta */ }
-    return ask({ on }).then(() => { if (state?.game) render(); });
+    return ask({ on, setup: PANELS.setup() }).then(() => { if (state?.game) render(); });
   }
   function inGame(blocks, tags = []) {
     const text = JSON.stringify([blocks, tags]);
@@ -387,6 +471,18 @@
     shown = text;
     ask({ blocks, tags });
   }
+  // I segnali sulla minimappa cambiano piu' volte al secondo: solo se sono diversi.
+  let drawn = "null";
+  function onMap(map) {
+    const text = JSON.stringify(map);
+    if (!wanted || text === drawn) return;
+    drawn = text;
+    fetch("/overlay", { method: "POST", headers: { "content-type": "application/json" }, body: `{"map":${text}}` }).catch(() => { /* programma chiuso */ });
+  }
+  $("prefsMore").append(VOICE.settings, CLIPS.settings);
+  PANELS.wire({ setup(setup) { if (wanted) ask({ setup }); }, map: onMap });
+  PREP.wire(() => { if (state?.select && !demo || demo?.state.select) render(); });
+  PEOPLE.wire({ changed() { if (!demo && state && !state.game) render(); } });
   $("overlay").onclick = () => wantOverlay(!wanted);
   // Si prova anche senza partita: compare sullo schermo per quattro secondi.
   $("trial").onclick = async () => {
@@ -426,11 +522,15 @@
     renderLink();
     if (!s?.select) window.EloSerious.feed(null);
     if (!s?.game) EYE?.game(null);
-    if (!state?.game) inGame([]);
+    if (!s?.game) { graph = { key: "", node: "" }; ctx = null; gold = []; VOICE.clear(); }
+    // Scouting: dalla selezione alla fine della partita, mai fuori.
+    PEOPLE.follow(!demo && linked && !!state && (!!state.select || IN_GAME.test(state.phase)) && !over);
+    if (!state?.game) { PANELS.game(null); CLIPS.game(null); inGame(OVER.blocks({ plan: IN_GAME.test(state?.phase || "") && !over ? opening() : null, foes: IN_GAME.test(state?.phase || "") ? PEOPLE.headline() : [] })); }
     if (!show) return;
     if (!demo && (s.select || /^(Lobby|Matchmaking|ReadyCheck)$/.test(s.phase))) match = null;
+    if (!demo && /^(Lobby|Matchmaking|ReadyCheck|None)$/.test(s.phase)) picked = null;
     if (s.select) { over = false; ended = ""; if (serious()) followDraft(s.select); else renderSelect(s.select); } else if (s.game) renderGame(s.game);
-    else if (!over) { title("Partita in caricamento", "I consigli partono appena il gioco risponde."); $("liveBody").replaceChildren(); }
+    else if (!over) { title("Partita in caricamento", "I consigli partono appena il gioco risponde."); $("liveBody").replaceChildren(); loading(); }
     if (/^(Lobby|Matchmaking|ReadyCheck)$/.test(s.phase)) { over = false; $("vivo").hidden = true; stand(false); }
   }
 
@@ -472,6 +572,7 @@
     const frames = window.EloDemo.script({ us, them, champs, keyOf: (id) => keys[id] || 0, bans });
     over = false;
     mark = null;
+    gold = [];
     let i = 0;
     const step = () => {
       demo = { state: frames[i].state, timer: 0 };
@@ -502,6 +603,7 @@
     const hello = await (await fetch("/live/hello")).json();
     if (hello.app !== "elo-rip-dur1") return;
     linked = true;
+    $("cerca").hidden = false;
     renderLink();
     await ask();
     let before = "";
@@ -515,6 +617,9 @@
       // Tra una partita e l'altra le impostazioni del gioco possono essere cambiate.
       if (wanted && phase !== state.phase) ask();
     };
+    feed.addEventListener("coach", (e) => VOICE.coach(e.data === "1"));
+    feed.addEventListener("risposta", (e) => VOICE.heard(JSON.parse(e.data)));
+    feed.addEventListener("riquadro", (e) => { PANELS.deed(e.data); VOICE.deed(e.data); });
     feed.addEventListener("bot", (e) => { bot = e.data === "1"; showBot(); });
     // Anche dopo che il programma e' stato chiuso e riaperto.
     feed.onopen = () => { linked = true; renderLink(); if (wanted) wantOverlay(true); };

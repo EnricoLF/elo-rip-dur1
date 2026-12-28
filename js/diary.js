@@ -15,7 +15,7 @@
   const WORTH = { drago: 4, Barone: 6, Araldo: 3, inibitore: 5, torre: 2 };
 
   const start = (g) => ({ v: 1, champ: g.me.id, role: g.me.role, from: Math.round(g.time), time: g.time, gold: g.me.gold, items: [...g.me.items], dead: false,
-    visits: [], deaths: [], rich: 0, blind: 0, cs10: null, tips: [], took: [], result: "" });
+    visits: [], deaths: [], rich: 0, blind: 0, cs10: null, score: [0, 0, 0], cs: 0, foe: "", tips: [], took: [], result: "" });
 
   // Gli oggetti di adesso che prima non c'erano.
   function gained(before, now) {
@@ -46,7 +46,8 @@
       if (last && g.time - last.t < VISIT) { last.spent += paid; last.t = Math.round(g.time); }
       else d.visits.push({ at: Math.round(g.time), t: Math.round(g.time), gold: d.gold, spent: paid, dead: me.dead || (!!died && g.time - died.back < 25) });
     }
-    Object.assign(d, { time: g.time, gold: me.gold, items: [...me.items], dead: me.dead, took: g.log || [], result: g.result || "" });
+    Object.assign(d, { time: g.time, gold: me.gold, items: [...me.items], dead: me.dead, took: g.log || [], result: g.result || "",
+      score: [me.k, me.d, me.a], cs: me.cs, foe: g.them?.players.find((p) => p.role === me.role)?.id || d.foe || "" });
     // I consigli di sempre (il filo della partita) non si votano: non dicono una cosa precisa.
     if (!g.result) for (const t of tips.slice(0, 2)) {
       if (/^plan-/.test(t.id)) continue;
@@ -91,11 +92,12 @@
     return { lines, focus, tips };
   }
 
-  // La versione da tenere, piu' corta. votes: { posto nella lista: "si" | "no" }.
-  function keep(d, votes = {}, day = "") {
+  // La versione da tenere, piu' corta. votes: { posto nella lista: "si" | "no" };
+  // gold e story: il vantaggio nel tempo e i momenti della partita, da js/gold.js.
+  function keep(d, votes = {}, day = "", { gold = [], story = [] } = {}) {
     const { tips } = report(d, "");
     return { v: 1, day, champ: d.champ, role: d.role, result: d.result, min: Math.round(d.time / 60), from: d.from, blind: Math.round(d.blind),
-      homes: d.visits.filter((v) => !v.dead).map((v) => [v.at, v.gold]), rich: Math.round(d.rich), cs10: d.cs10, deaths: d.deaths.length, costly: costly(d),
+      homes: d.visits.filter((v) => !v.dead).map((v) => [v.at, v.gold]), rich: Math.round(d.rich), cs10: d.cs10, deaths: d.deaths.length, costly: costly(d), score: d.score, cs: d.cs, foe: d.foe, gold, story: story.map(({ t, side, text }) => ({ t, side, text })),
       tips: tips.map((t, i) => ({ t: t.t, kind: t.kind, text: t.text, vote: votes[i] || "" })) };
   }
 
