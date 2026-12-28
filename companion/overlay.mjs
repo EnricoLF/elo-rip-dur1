@@ -1,6 +1,6 @@
 /*
- * Il riquadro sopra il gioco, visto dal programma: lo apre, gli passa cosa
- * mostrare e lo chiude. La finestra vera e' in Overlay.cs, solo per Windows.
+ * I riquadri sopra il gioco, visti dal programma: li apre, gli passa cosa mostrare
+ * e li chiude. Le finestre vere sono in Overlay.cs, solo per Windows.
  */
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -16,27 +16,64 @@ function windows(port) {
 }
 
 /*
- * blocks: [{ tone, title, lines }], con titolo e righe scritti come testo oppure
- * come { icons, text }. tags: le etichette sul tabellone, da js/overlay.js:
- * { x, y, w, h, size, ink, icon, text }. Tutto in una riga sola: 0x1E tra i blocchi,
- * 0x1F tra i campi, 0x1D tra i numeri e il loro testo. Il testo passa dalla pagina:
+ * blocks: [{ pane, tone, title, lines }], con titolo e righe scritti come testo,
+ * oppure come { icons, text } o { graph: [numeri] }. pane: in quale riquadro va.
+ * tags: le etichette sul tabellone, da js/overlay.js: { x, y, w, h, size, ink, icon,
+ * text }. Tutto in una riga sola: 0x1E tra i blocchi, 0x1F tra i campi, 0x1D tra i
+ * numeri e il loro testo, 0x1C davanti a un grafico. Il testo passa dalla pagina:
  * niente caratteri di controllo, lunghezze e numeri entro un limite.
  */
+const clean = (v, max = 220) => String(v ?? "").replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, max);
+const list = (v) => (Array.isArray(v) ? v : []);
+const word = (v) => (typeof v === "string" && /^[a-z]{1,20}$/.test(v) ? v : "");
+const between = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
 export function encode(blocks, tags = []) {
-  const clean = (v, max = 220) => String(v ?? "").replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, max);
-  const list = (v) => (Array.isArray(v) ? v : []);
-  const pic = (n) => Number.isInteger(n) && n >= 0 && n < 1000;
-  const mark = (v) => { const text = clean(v?.text ?? (typeof v === "object" ? "" : v)); const icons = list(v?.icons).filter(pic).slice(0, 4); return text && icons.length ? `${icons}\u001d${text}` : text; };
-  const out = list(blocks).slice(0, 6).filter((b) => b && mark(b.title))
-    .map((b) => [b.tone === "tags" ? "" : clean(b.tone, 20), mark(b.title), ...list(b.lines).slice(0, 4).map(mark).filter(Boolean)].join("\u001f"));
-  const good = (t) => t && [t.x, t.y, t.w, t.h, t.size, t.ink].every((n) => Number.isInteger(n) && Math.abs(n) <= 4000) && t.w > 0 && t.w <= 600 && t.h > 0 && t.h <= 200 && t.size > 0 && t.size <= 100 && clean(t.text);
-  const labels = list(tags).filter(good).slice(0, 20).map((t) => `${[t.x, t.y, t.w, t.h, t.size, t.ink, pic(t.icon) ? t.icon : -1]}\u001d${clean(t.text, 14)}`);
+  // Da mille in su sono le facce dei campioni, sotto gli oggetti.
+  const pic = (n) => between(n, 0, 1999);
+  const mark = (v) => {
+    const graph = list(v?.graph).filter((n) => between(n, -99999, 99999)).slice(-120);
+    if (graph.length > 1) return `\u001c${graph}`;
+    const text = clean(v?.text ?? (typeof v === "object" ? "" : v));
+    const icons = list(v?.icons).filter(pic).slice(0, 6);
+    return text && icons.length ? `${icons}\u001d${text}` : text;
+  };
+  const out = list(blocks).slice(0, 16).filter((b) => b && mark(b.title))
+    .map((b) => [`${word(b.pane) || "consigli"}/${word(b.tone)}`, mark(b.title), ...list(b.lines).slice(0, 8).map(mark).filter(Boolean)].join("\u001f"));
+  const good = (t) => t && [t.x, t.y, t.w, t.h, t.size, t.ink].every((n) => between(n, -4000, 4000)) && t.w > 0 && t.w <= 600 && t.h > 0 && t.h <= 200 && t.size > 0 && t.size <= 100 && clean(t.text);
+  const labels = list(tags).filter(good).slice(0, 20).map((t) => `${[t.x, t.y, t.w, t.h, t.size, t.ink, between(t.icon, 0, 999) ? t.icon : -1]}\u001d${clean(t.text, 14)}`);
   if (labels.length) out.push(["tags", ...labels].join("\u001f"));
   return out.join("\u001e");
 }
 
+/*
+ * La minimappa: { box: { x, y, s, w, h }, pulses: [{ kind, x, y }], frame, alarm,
+ * heat: { force, grid } }. box e' nello schermo condiviso, grande w x h; x e y dei
+ * segnali vanno da 0 a 1; kind 0 pericolo, 1 roaming, 2 jungler; alarm cresce a ogni
+ * pericolo nuovo; grid sono i caratteri di js/heat.js, un quadrato per riga.
+ */
+export function encodeMap(m) {
+  const b = m?.box;
+  if (!b || ![b.x, b.y].every((n) => between(n, -100, 20000)) || !between(b.s, 20, 8000) || ![b.w, b.h].every((n) => between(n, 200, 20000))) return "\u0003";
+  const pulses = list(m.pulses).filter((p) => p && between(p.kind, 0, 2) && [p.x, p.y].every((v) => v >= 0 && v <= 1)).slice(0, 5).map((p) => `${p.kind},${Math.round(p.x * 1000)},${Math.round(p.y * 1000)}`);
+  const h = m.heat;
+  const heat = h && between(h.force, 1, 400) && /^[\w-]{16,900}$/.test(h.grid) ? `${h.force},${h.grid}` : "";
+  return "\u0003" + [`${b.x},${b.y},${b.s},${b.w},${b.h}`, pulses.join(";"), m.frame ? 1 : 0, between(m.alarm, 0, 1e6) ? m.alarm : 0, heat].join("\u001e");
+}
+
+/*
+ * Le scelte di chi gioca: { key, glow, panes: [{ id, label, mode, moved, x, y, w }] }.
+ * key: il tasto del coach per Windows, tra quelli di KEYS; glow: il bordo rosso.
+ */
+export const KEYS = { 0: "Nessuno", 46: "Canc", 45: "Ins", 36: "Inizio", 35: "Fine", 20: "Bloc Maiusc", 119: "F8", 120: "F9", 121: "F10", 5: "Mouse, tasto indietro", 6: "Mouse, tasto avanti" };
+export function encodeSetup(c) {
+  const key = Object.hasOwn(KEYS, c?.key) ? +c.key : 0;
+  const panes = list(c?.panes).slice(0, 12).filter((p) => word(p?.id) && clean(p.label) && between(p.mode, 0, 2))
+    .map((p) => [p.id, clean(p.label, 40), [p.mode, p.moved ? 1 : 0, between(p.x, -4000, 4000) ? p.x : 0, between(p.y, -200, 2000) ? p.y : 0, between(p.w, 200, 800) ? p.w : 356]].join("\u001f"));
+  return "\u0004" + [`${key},${c?.glow ? 1 : 0}`, ...panes].join("\u001e");
+}
+
 // Quello che si vede premendo "Prova il riquadro".
-const SAMPLE = [{ tone: "first", title: "Il riquadro funziona", lines: ["In partita lo vedi qui, tenendo premuto Tab.", "Sparisce da solo tra pochi secondi."] }];
+const SAMPLE = [{ tone: "first", title: "Il riquadro funziona", lines: ["In partita i riquadri compaiono da questa parte.", "Questo sparisce da solo tra pochi secondi."] }];
 const WHY = {
   schermo: "Ho visto Tab, ma il gioco è a schermo intero e copre il riquadro. Nelle impostazioni video del gioco scegli Senza bordi.",
   altro: "Ho visto Tab, ma davanti non c'era la finestra della partita.",
@@ -45,6 +82,9 @@ const WHY = {
 };
 // La finestra sa di essersi aperta, non se il gioco la copre: lo dice solo chi guarda.
 const SEEN = "Con Tab ho aperto il riquadro. Se non l'hai visto, lo copriva il gioco: nelle sue impostazioni video scegli Senza bordi.";
+
+// Quello che chi gioca fa sopra il gioco, da passare alla pagina: parola e numeri.
+const DEEDS = /^(chiama|ascolta|basta|fatto|modo [a-z]{1,20} [012]|posto [a-z]{1,20} [01] -?\d{1,5} -?\d{1,5} \d{1,4})$/;
 
 /*
  * why: perche' con Tab non si vede niente, o "" se va tutto bene.
@@ -57,6 +97,8 @@ export function overlay({ can = process.platform === "win32", launch = windows, 
   let child = null;
   let state = "off";
   let text = "";
+  let map = "";
+  let setup = "";
   let why = "";
   let seen = "";
   let trial = null;
@@ -64,6 +106,7 @@ export function overlay({ can = process.platform === "win32", launch = windows, 
   // La finestra scrive "!" e una parola quando si preme Tab. Il resto e' un errore.
   function hear(line) {
     if (!line.startsWith("!")) return line;
+    if (DEEDS.test(line.slice(1))) { api.deed(line.slice(1)); return ""; }
     const [word, ...kind] = line.slice(1).split(" ");
     const front = kind.join(" ").replace(/[^\w .:#-]/g, "").slice(0, 40);
     const next = (WHY[word] || "") + (word === "altro" && front ? ` C'era: ${front}.` : "");
@@ -75,7 +118,7 @@ export function overlay({ can = process.platform === "win32", launch = windows, 
     const old = child;
     child = null;
     state = "off";
-    text = "";
+    text = map = "";
     why = seen = "";
     clearTimeout(trial);
     trial = null;
@@ -105,8 +148,10 @@ export function overlay({ can = process.platform === "win32", launch = windows, 
     mine.on("error", (e) => gone(e.message));
     mine.on("exit", () => gone(`${said} ${rest}`.trim()));
   }
-  return {
+  const api = {
     can, start, stop,
+    // Chi vuole sapere cosa si fa sopra il gioco mette qui la sua funzione.
+    deed: () => {},
     get state() { return state; },
     get why() { return why; },
     get seen() { return seen; },
@@ -123,14 +168,30 @@ export function overlay({ can = process.platform === "win32", launch = windows, 
       text = next;
       if (!trial) write(text);
     },
+    // Quello che si vede sulla minimappa cambia piu' in fretta del resto.
+    map(m) {
+      const next = m ? encodeMap(m) : "\u0003";
+      // Se non si e' mai mandata non c'e' niente da togliere.
+      if (!child || next === (map || "\u0003")) return;
+      map = next;
+      write(map);
+    },
+    setup(c) {
+      const next = encodeSetup(c);
+      if (next === setup) return;
+      setup = next;
+      write(setup);
+    },
     // La finestra chiede cosa mostrare e resta in ascolto.
     feed(res) {
       if (!child) { res.writeHead(404).end(); return; }
       state = "on";
       res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
+      for (const line of [setup, map]) if (line) res.write(line + "\n");
       res.write(text + "\n");
       feeds.add(res);
       res.on("close", () => feeds.delete(res));
     },
   };
+  return api;
 }

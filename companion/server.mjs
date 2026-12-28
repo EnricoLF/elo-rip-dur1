@@ -4,17 +4,18 @@
  *   node companion/server.mjs [--porta 4321] [--lol "D:\Riot Games\League of Legends"] [--no-open]
  *
  * Serve l'app su http://127.0.0.1:4321 e le passa quello che legge dal client e
- * dalla partita in corso. Legge e basta: non accetta partite, non sceglie
- * campioni, non tocca la memoria del gioco e non manda niente fuori da questo
- * computer. Se glielo si chiede, apre il riquadro sopra il gioco (overlay.mjs).
+ * dalla partita in corso. Non accetta partite, non sceglie campioni e non tocca la
+ * memoria del gioco. Nel client scrive solo rune e oggetti, quando si preme il
+ * bottone (client.mjs). Se glielo si chiede, apre i riquadri sopra il gioco
+ * (overlay.mjs). Da qui non esce niente verso internet.
  */
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import http from "node:http";
-import https from "node:https";
 import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { overlay } from "./overlay.mjs";
+import { call, desk } from "./client.mjs";
+import { KEYS, overlay } from "./overlay.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -51,30 +52,6 @@ export async function fullScreen(lockfiles) {
   return false;
 }
 const FULL = "Nelle impostazioni del gioco risulta Schermo intero, che copre il riquadro. In partita premi Esc, poi Video, e scegli Senza bordi.";
-
-/* ---------- letture locali ---------- */
-
-// Client e gioco usano un certificato fatto in casa da Riot, che i browser e
-// Node non riconoscono: si accetta solo perche' la richiesta resta su 127.0.0.1.
-const agent = new https.Agent({ keepAlive: true, rejectUnauthorized: false });
-function read(port, path, password) {
-  return new Promise((resolve, reject) => {
-    const req = https.get({
-      host: "127.0.0.1", port, path, agent, timeout: 2500,
-      headers: { accept: "application/json", ...(password ? { authorization: "Basic " + Buffer.from("riot:" + password).toString("base64") } : {}) },
-    }, (res) => {
-      let body = "";
-      res.setEncoding("utf8");
-      res.on("data", (d) => { body += d; });
-      res.on("end", () => {
-        if (res.statusCode !== 200) return reject(Object.assign(new Error(String(res.statusCode)), { status: res.statusCode }));
-        try { resolve(JSON.parse(body)); } catch (e) { reject(e); }
-      });
-    });
-    req.on("timeout", () => req.destroy(new Error("timeout")));
-    req.on("error", reject);
-  });
-}
 
 /* ---------- alla pagina arriva solo quello che le serve ---------- */
 
@@ -125,6 +102,17 @@ export function trimGame(raw) {
 
 const IN_GAME = new Set(["GameStart", "InProgress", "Reconnect"]);
 
+// Porta e password del client, se e' aperto.
+export async function signIn(lockfiles) {
+  for (const file of lockfiles) {
+    try {
+      const found = parseLockfile(await readFile(file, "utf8"));
+      if (found) return found;
+    } catch { /* client chiuso, o non e' qui */ }
+  }
+  return null;
+}
+
 export function watch({ lockfiles, gamePort = 2999, onChange, log = () => {} }) {
   let login = null;
   let online = false;
@@ -132,24 +120,14 @@ export function watch({ lockfiles, gamePort = 2999, onChange, log = () => {} }) 
   let stopped = false;
   let timer;
 
-  async function connect() {
-    for (const file of lockfiles) {
-      try {
-        const found = parseLockfile(await readFile(file, "utf8"));
-        if (found) return found;
-      } catch { /* client chiuso, o non e' qui */ }
-    }
-    return null;
-  }
-
   async function look() {
     const out = { client: false, phase: "None", select: null, game: null };
-    if (!login) login = await connect();
+    if (!login) login = await signIn(lockfiles);
     if (login) {
       try {
-        out.phase = await read(login.port, "/lol-gameflow/v1/gameflow-phase", login.password);
+        out.phase = await call(login.port, "/lol-gameflow/v1/gameflow-phase", login.password);
         out.client = true;
-        if (out.phase === "ChampSelect") out.select = trimSession(await read(login.port, "/lol-champ-select/v1/session", login.password));
+        if (out.phase === "ChampSelect") out.select = trimSession(await call(login.port, "/lol-champ-select/v1/session", login.password));
       } catch (e) {
         // 404 vuol dire che la selezione e' appena finita. Se invece non risponde
         // nessuno il client e' chiuso, anche quando ha lasciato indietro il lockfile.
@@ -162,7 +140,7 @@ export function watch({ lockfiles, gamePort = 2999, onChange, log = () => {} }) 
     }
     // La partita risponde da sola, anche se il client non si trova.
     if (!out.client || IN_GAME.has(out.phase)) {
-      try { out.game = trimGame(await read(gamePort, "/liveclientdata/allgamedata")); } catch { /* fuori partita, o in caricamento */ }
+      try { out.game = trimGame(await call(gamePort, "/liveclientdata/allgamedata")); } catch { /* fuori partita, o in caricamento */ }
     }
     return out;
   }
@@ -184,48 +162,85 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": 
 const PUBLIC = /^(index\.html|(css|js|assets)[\\/].+)$/;
 
 // Quello che la pagina manda, solo in JSON e mai troppo lungo.
-async function posted(req, max = 20000) {
+async function posted(req, max = 24000) {
   let text = "";
   for await (const d of req.setEncoding("utf8")) { text += d; if (text.length > max) throw new Error("troppo lungo"); }
   return JSON.parse(text);
 }
 
-export function serve({ port, tries = 10, over = overlay(), full = async () => false }) {
+const LINE = (v, max) => String(v ?? "").replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, max);
+
+export function serve({ port, tries = 10, over = overlay(), full = async () => false, client = desk(async () => null) }) {
   const pages = new Set();
-  // Il bot Discord (bot/bot.mjs): si collega da questo stesso PC e legge le frasi.
+  const event = (name, data) => { for (const p of pages) p.write(`event: ${name}\ndata: ${data}\n\n`); };
+  /*
+   * I programmi a parte, sullo stesso PC, che restano in ascolto: il bot Discord
+   * (bot/bot.mjs) legge le frasi, il coach (coach/coach.mjs) risponde alle domande.
+   */
   const bots = new Set();
+  const coaches = new Set();
   let phrase = { text: "", at: 0 };
-  const tell = () => { for (const p of pages) p.write(`event: bot\ndata: ${bots.size ? 1 : 0}\n\n`); };
   let state = JSON.stringify({ client: false, phase: "None", select: null, game: null });
+  // Quello che si fa sopra il gioco: il tasto del coach, un riquadro spostato.
+  over.deed = (text) => event("riquadro", text);
   // Quello che si e' visto premendo Tab vale piu' di quello che dicono le impostazioni.
-  const glass = async () => JSON.stringify({ can: over.can, state: over.state, seen: over.seen, why: over.why || (over.can && !over.seen && await full() ? FULL : "") });
+  const glass = async () => JSON.stringify({ can: over.can, state: over.state, seen: over.seen, why: over.why || (over.can && !over.seen && await full() ? FULL : ""), keys: KEYS });
+
+  // Cosa si puo' mandare, e che cosa torna indietro.
+  const POST = {
+    async "/overlay"(ask, mine) {
+      if (ask.setup) over.setup(ask.setup);
+      if (ask.on === true) over.start(mine);
+      else if (ask.on === false) over.stop();
+      if (ask.blocks) over.show(ask.blocks, ask.tags);
+      if ("map" in ask) over.map(ask.map);
+      if (ask.test === true) over.test();
+      return glass();
+    },
+    async "/say"(ask) {
+      const text = LINE(ask.text, 300);
+      if (!text) throw new Error("niente da dire");
+      // Con la pagina aperta due volte la stessa frase arriva doppia.
+      if (text !== phrase.text || Date.now() - phrase.at > 15000) {
+        phrase = { text, at: Date.now() };
+        for (const b of bots) b.write(`data: ${JSON.stringify({ text, urgent: ask.urgent === true })}\n\n`);
+      }
+      return "";
+    },
+    async "/client"(ask) { return JSON.stringify(await client(ask)); },
+    // Una domanda al coach: la gira al suo programma, la risposta arriva dopo.
+    async "/coach"(ask) {
+      const text = LINE(ask.text, 400);
+      if (!text || !Number.isInteger(ask.id) || typeof ask.state !== "object") throw new Error("domanda storta");
+      for (const c of coaches) c.write(`data: ${JSON.stringify({ id: ask.id, text, state: ask.state })}\n\n`);
+      return JSON.stringify({ ok: coaches.size > 0 });
+    },
+  };
+  const FEEDS = { "/say/feed": [bots, "bot"], "/coach/feed": [coaches, "coach"] };
+
   const server = http.createServer(async (req, res) => {
     // Solo questo PC, chiamato per nome: un sito esterno non puo' fingersi noi.
     const { port: mine } = server.address();
     if (![`127.0.0.1:${mine}`, `localhost:${mine}`].includes(req.headers.host)) { res.writeHead(403).end(); return; }
-    if (req.method === "POST" && (req.url === "/overlay" || req.url === "/say")) {
+    // I programmi a parte non sono siti: un browser aggiunge sempre una di queste due righe.
+    const site = !!(req.headers.origin || req.headers["sec-fetch-site"]);
+    if (req.method === "POST" && req.url === "/coach/answer") {
+      if (site || !coaches.size) { res.writeHead(403).end(); return; }
+      try {
+        const { id, text, end, error } = await posted(req);
+        if (!Number.isInteger(id)) throw new Error("senza numero");
+        event("risposta", JSON.stringify({ id, text: LINE(text, 700), end: end === true, error: LINE(error, 200) }));
+      } catch { res.writeHead(400).end(); return; }
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === "POST" && Object.hasOwn(POST, req.url)) {
       // Un altro sito aperto nel browser puo' mandare richieste qui, ma non puo'
       // togliere il suo indirizzo da Origin: si accetta solo la nostra pagina.
       if (req.headers.origin !== `http://${req.headers.host}` || !/^application\/json\b/.test(req.headers["content-type"] || "")) { res.writeHead(403).end(); return; }
-      try {
-        const ask = await posted(req);
-        if (req.url === "/say") {
-          const text = String(ask.text ?? "").replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, 300);
-          if (!text) throw new Error("niente da dire");
-          // Con la pagina aperta due volte la stessa frase arriva doppia.
-          if (text !== phrase.text || Date.now() - phrase.at > 15000) {
-            phrase = { text, at: Date.now() };
-            for (const b of bots) b.write(`data: ${JSON.stringify({ text, urgent: ask.urgent === true })}\n\n`);
-          }
-          res.writeHead(204).end();
-          return;
-        }
-        if (ask.on === true) over.start(mine);
-        else if (ask.on === false) over.stop();
-        if (ask.blocks) over.show(ask.blocks, ask.tags);
-        if (ask.test === true) over.test();
-      } catch { res.writeHead(400).end(); return; }
-      res.writeHead(200, { "content-type": "application/json" }).end(await glass());
+      let out;
+      try { out = await POST[req.url](await posted(req), mine); } catch { res.writeHead(400).end(); return; }
+      if (out) res.writeHead(200, { "content-type": "application/json" }).end(out); else res.writeHead(204).end();
       return;
     }
     if (req.method !== "GET") { res.writeHead(405).end(); return; }
@@ -234,22 +249,22 @@ export function serve({ port, tries = 10, over = overlay(), full = async () => f
     if (path === "/live/hello") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end('{"app":"elo-rip-dur1"}'); return; }
     if (path === "/overlay") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(await glass()); return; }
     if (path === "/overlay/feed") { over.feed(res); return; }
-    if (path === "/say/feed") {
-      // Il bot non e' un sito: un browser aggiunge sempre una di queste due righe.
-      if (req.headers.origin || req.headers["sec-fetch-site"]) { res.writeHead(403).end(); return; }
+    if (Object.hasOwn(FEEDS, path)) {
+      if (site) { res.writeHead(403).end(); return; }
+      const [set, name] = FEEDS[path];
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
       res.write(": pronto\n\n");
-      bots.add(res);
-      tell();
-      req.on("close", () => { bots.delete(res); tell(); });
+      set.add(res);
+      event(name, set.size ? 1 : 0);
+      req.on("close", () => { set.delete(res); event(name, set.size ? 1 : 0); });
       return;
     }
     if (path === "/live") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
-      res.write(`retry: 2000\ndata: ${state}\n\nevent: bot\ndata: ${bots.size ? 1 : 0}\n\n`);
+      res.write(`retry: 2000\ndata: ${state}\n\nevent: bot\ndata: ${bots.size ? 1 : 0}\n\nevent: coach\ndata: ${coaches.size ? 1 : 0}\n\n`);
       pages.add(res);
       // Senza la pagina i consigli non si aggiornano piu': meglio niente che vecchi.
-      req.on("close", () => { pages.delete(res); if (!pages.size) over.show([]); });
+      req.on("close", () => { pages.delete(res); if (!pages.size) { over.show([]); over.map(null); } });
       return;
     }
     const file = normalize(path === "/" ? "index.html" : path.slice(1));
@@ -259,7 +274,7 @@ export function serve({ port, tries = 10, over = overlay(), full = async () => f
       res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-cache" }).end(body);
     } catch { res.writeHead(404).end(); }
   });
-  const beat = setInterval(() => { for (const p of [...pages, ...bots]) p.write(": vivo\n\n"); }, 15000);
+  const beat = setInterval(() => { for (const p of [...pages, ...bots, ...coaches]) p.write(": vivo\n\n"); }, 15000);
   const listen = (n, left) => new Promise((resolve, reject) => {
     server.once("error", (e) => (e.code === "EADDRINUSE" && left > 0 ? resolve(listen(n + 1, left - 1)) : reject(e)));
     server.listen(n, "127.0.0.1", () => resolve(n));
@@ -267,7 +282,7 @@ export function serve({ port, tries = 10, over = overlay(), full = async () => f
   return listen(port, tries).then(() => ({
     url: `http://127.0.0.1:${server.address().port}/`,
     push(text) { state = text; for (const p of pages) p.write(`data: ${text}\n\n`); },
-    close() { clearInterval(beat); over.stop(); for (const p of [...pages, ...bots]) p.end(); server.close(); server.closeAllConnections?.(); },
+    close() { clearInterval(beat); over.stop(); for (const p of [...pages, ...bots, ...coaches]) p.end(); server.close(); server.closeAllConnections?.(); },
   }));
 }
 
@@ -280,7 +295,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : ""; };
   const log = (text) => console.log(`${new Date().toLocaleTimeString("it-IT")}  ${text}`);
   const lockfiles = await lockfilePaths({ lol: arg("--lol") || process.env.LOL_PATH || "" });
-  const page = await serve({ port: +arg("--porta") || 4321, over: overlay({ log }), full: () => fullScreen(lockfiles) });
+  const page = await serve({ port: +arg("--porta") || 4321, over: overlay({ log }), full: () => fullScreen(lockfiles), client: desk(() => signIn(lockfiles)) });
   console.log(`\n  Elo Rip Dur1 è aperto su ${page.url}\n  Lascia questa finestra aperta mentre giocate. Per chiudere: Ctrl+C.\n`);
   log("Aspetto il client di League of Legends.");
   watch({ lockfiles, log, onChange: page.push });

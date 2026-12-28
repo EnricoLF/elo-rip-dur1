@@ -141,24 +141,27 @@ function stage(serve, overlay, full) {
 
 test("il testo per la finestra sta in una riga, senza caratteri che la rompano", async () => {
   const { encode } = await load();
-  assert.equal(encode([{ tone: "first", title: "Drago\u001e è\nvivo", lines: ["a\u001fb", "", "c"] }, { title: "" }, null, { title: "Due" }]), "first\u001fDrago è vivo\u001fa b\u001fc\u001e\u001fDue");
+  assert.equal(encode([{ tone: "first", title: "Drago\u001e è\nvivo", lines: ["a\u001fb", "", "c"] }, { title: "" }, null, { title: "Due" }]), "consigli/first\u001fDrago è vivo\u001fa b\u001fc\u001econsigli/\u001fDue");
   assert.equal(encode("no"), "");
   // Icone e oro sul tabellone.
-  assert.equal(encode([{ title: { icons: [12], text: "Compra" }, lines: [{ icons: [], text: "a" }, { icons: [-1, "3", 4, 5], text: "b" }, { icons: ["1\u001e"], text: "c" }, { icons: [3] }] }]), "\u001f12\u001dCompra\u001fa\u001f4,5\u001db\u001fc");
+  assert.equal(encode([{ title: { icons: [12], text: "Compra" }, lines: [{ icons: [], text: "a" }, { icons: [-1, "3", 4, 5], text: "b" }, { icons: ["1\u001e"], text: "c" }, { icons: [3] }] }]), "consigli/\u001f12\u001dCompra\u001fa\u001f4,5\u001db\u001fc");
   const tag = { x: -58, y: 312, w: 64, h: 20, size: 16, ink: 1, icon: 7, text: "+1.800" };
   assert.equal(encode([], [tag, { ...tag, icon: null, text: "0" }]), "tags\u001f-58,312,64,20,16,1,7\u001d+1.800\u001f-58,312,64,20,16,1,-1\u001d0");
   // Numeri storti o enormi: quell'etichetta non parte.
   assert.equal(encode([], [{ ...tag, x: "1,2" }, { ...tag, w: 99999 }, { ...tag, size: 0 }, { ...tag, y: 1.5 }, null, { ...tag, text: "" }]), "");
   // Un blocco non puo' spacciarsi per le etichette.
-  assert.equal(encode([{ tone: "tags", title: "x" }], { length: 3 }), "\u001fx");
-  assert.ok(encode(Array(50).fill({ title: "x".repeat(9000), lines: Array(50).fill("y".repeat(9000)) })).length < 11000);
+  assert.equal(encode([{ tone: "tags", title: "x" }], { length: 3 }), "consigli/tags\u001fx");
+  assert.equal(encode([{ pane: "tags", title: "x" }, { pane: "a/b", title: "y" }]), "tags/\u001fx\u001econsigli/\u001fy");
+  // Un grafico sono solo numeri interi.
+  assert.equal(encode([{ pane: "oro", title: "Oro", lines: [{ graph: [0, -300, 1200] }, { graph: [1.5, "2"], text: "a" }] }]), "oro/\u001fOro\u001f\u001c0,-300,1200\u001fa");
+  assert.ok(encode(Array(50).fill({ title: "x".repeat(9000), lines: Array(50).fill("y".repeat(9000)) })).length < 36000);
 });
 
 test("la finestra si apre su richiesta, riceve gli aggiornamenti e si chiude", async () => {
   const { serve, overlay } = await load();
   const s = await stage(serve, overlay);
   try {
-    assert.equal((await call(s.page.url + "overlay")).body, '{"can":true,"state":"off","seen":"","why":""}');
+    assert.match((await call(s.page.url + "overlay")).body, /^\{"can":true,"state":"off","seen":"","why":"","keys":\{/);
     const early = s.open();
     await until(() => early.status);
     assert.equal(early.status, 404);
@@ -171,7 +174,7 @@ test("la finestra si apre su richiesta, riceve gli aggiornamenti e si chiude", a
     await s.post({ blocks: [{ title: "Drago", lines: ["già vivo"] }] });
     const w = s.open();
     await until(() => w.lines.length === 1);
-    assert.equal(w.lines[0], "\u001fDrago\u001fgià vivo");
+    assert.equal(w.lines[0], "consigli/\u001fDrago\u001fgià vivo");
     assert.equal(s.over.state, "on");
     await s.post({ blocks: [{ title: "Drago", lines: ["già vivo"] }] });
     await s.post({ blocks: [] });
@@ -196,7 +199,7 @@ test("chiusa la pagina, i consigli vecchi non restano sullo schermo", async () =
     await until(() => w.lines.length === 1);
     live.destroy();
     await until(() => w.lines.length === 2);
-    assert.deepEqual(w.lines, ["\u001fBarone", ""]);
+    assert.deepEqual(w.lines, ["consigli/\u001fBarone", ""]);
   } finally { s.page.close(); }
 });
 
@@ -298,12 +301,12 @@ test("il riquadro si prova senza partita, e poi torna quello di prima", async (t
     await soon(() => w.lines.length === 1);
     await s.post({ test: true });
     await soon(() => w.lines.length === 2);
-    assert.match(w.lines[1], /^\u0002first\u001fIl riquadro funziona\u001f/);
+    assert.match(w.lines[1], /^\u0002consigli\/first\u001fIl riquadro funziona\u001f/);
     // Un consiglio che arriva intanto non cancella la prova.
     await s.post({ blocks: [{ title: "Barone" }] });
     t.mock.timers.tick(4000);
     await soon(() => w.lines.length === 3);
-    assert.equal(w.lines[2], "\u001fBarone");
+    assert.equal(w.lines[2], "consigli/\u001fBarone");
   } finally { t.mock.timers.reset(); s.page.close(); }
 });
 
@@ -335,5 +338,7 @@ test("i file per Windows sono in ASCII e non toccano il gioco", () => {
   // PowerShell 5 legge i file senza BOM nella codifica del PC: un accento si romperebbe.
   for (const f of ["Overlay.cs", "overlay.ps1"]) assert.doesNotMatch(fs.readFileSync(path.join(dir, f), "utf8"), /[^\x00-\x7f]/, f);
   const used = [...fs.readFileSync(path.join(dir, "Overlay.cs"), "utf8").matchAll(/static extern \S+ (\w+)\(/g)].map((m) => m[1]).sort();
-  assert.deepEqual(used, ["GetAsyncKeyState", "GetClassNameW", "GetDesktopWindow", "GetForegroundWindow", "GetWindowRect", "GetWindowTextW", "SHQueryUserNotificationState", "SetThreadDpiAwarenessContext", "SetWindowPos", "ShowWindow"]);
+  // Finestre proprie, disegno, e lo stato dei tasti: niente processi, memoria o clic finti.
+  assert.deepEqual(used, ["CreateCompatibleDC", "CreateDIBSection", "DeleteDC", "DeleteObject", "GetAsyncKeyState", "GetClassNameW", "GetDC", "GetDesktopWindow", "GetForegroundWindow", "GetWindowLongW", "GetWindowRect", "GetWindowTextW",
+    "ReleaseDC", "SHQueryUserNotificationState", "SelectObject", "SetThreadDpiAwarenessContext", "SetWindowLongW", "SetWindowPos", "ShowWindow", "UpdateLayeredWindow"]);
 });

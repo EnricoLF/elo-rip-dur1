@@ -1,21 +1,27 @@
 /*
- * Il riquadro sopra il gioco. E' una finestra normale, separata, sempre in primo
- * piano: non entra nel processo del gioco, non ne legge la memoria e non preme
- * niente. Si vede solo mentre si tiene premuto Tab con il gioco davanti; i clic
- * le passano attraverso e non toglie mai il fuoco al gioco.
+ * I riquadri sopra il gioco. Sono finestre normali, separate, sempre in primo
+ * piano: non entrano nel processo del gioco, non ne leggono la memoria e non
+ * premono niente. Si vedono solo con il gioco davanti, ognuna tenendo premuto Tab
+ * oppure sempre, come ha scelto chi gioca; i clic le attraversano e non tolgono
+ * mai il fuoco al gioco. Dei tasti si guarda solo Tab, Alt, quello del coach e
+ * Ctrl+Maiusc+H, che serve a spostare i riquadri.
  *
- * Quello che mostra arriva da companion/server.mjs, su questo PC: una situazione
- * per riga, con i blocchi separati da 0x1E e, in ogni blocco, tono, titolo e
- * righe separati da 0x1F. Davanti a un testo possono esserci i numeri delle sue
- * icone, chiusi da 0x1D. Il blocco "tags" sono le etichette sul tabellone. Riga
- * vuota: niente da mostrare. Una riga che comincia con 0x02 e' una prova: si vede
- * subito sullo schermo, senza Tab e senza gioco. Se il programma si chiude, il collegamento cade e si
- * chiude anche il riquadro.
+ * Quello che mostrano arriva da companion/server.mjs, su questo PC, una cosa per
+ * riga (vedi companion/overlay.mjs, che la scrive):
+ *   testo normale  i blocchi, separati da 0x1E: "riquadro/tono", titolo e righe,
+ *                  separati da 0x1F. Davanti a un testo possono esserci i numeri
+ *                  delle sue icone, chiusi da 0x1D; una riga che comincia con 0x1C
+ *                  e' un grafico. "tags" sono le etichette sul tabellone.
+ *   0x02           una prova: si vede subito, senza Tab e senza gioco
+ *   0x03           la minimappa: dov'e', chi segnalare, la mappa di calore
+ *   0x04           le scelte di chi gioca: tasto del coach e posto dei riquadri
+ * Se il programma si chiude, il collegamento cade e si chiudono anche i riquadri.
  *
- * Su stdout scrive, una volta per volta, com'e' andata quando si preme Tab: "!vista",
- * "!schermo" (il gioco e' a schermo intero e copre tutto), "!vuoto" (niente da
- * mostrare), "!altro" e il tipo di finestra che c'era davanti al posto del gioco,
- * "!tasto" (in partita Tab non arriva mai).
+ * Su stdout scrive com'e' andata quando si preme Tab: "!vista", "!schermo" (il
+ * gioco e' a schermo intero e copre tutto), "!vuoto" (niente da mostrare), "!altro"
+ * e il tipo di finestra che c'era al posto del gioco, "!tasto" (in partita Tab non
+ * arriva mai). E poi quello che fa chi gioca: "!chiama", "!ascolta" e "!basta" per
+ * il tasto del coach, "!posto" e "!modo" quando sposta o cambia un riquadro.
  *
  * Scritto in C# 5, quello che ogni Windows 10 e 11 sa gia' compilare.
  */
@@ -23,6 +29,8 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -32,16 +40,23 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-public class EloOverlay : Form
+public class EloOverlay
 {
     const string GAME = "League of Legends (TM) Client";
     const string KIND = "RiotWindowClass";
-    const int VK_TAB = 0x09, VK_ALT = 0x12;
+    const int VK_TAB = 0x09, VK_SHIFT = 0x10, VK_CTRL = 0x11, VK_ALT = 0x12, VK_H = 0x48;
+    const int EVERY = 30;       // millisecondi tra due sguardi
+    const int HOLD = 350;       // sotto e' un tocco, sopra si sta parlando
+    const int LONG = 10000;     // non si ascolta piu' di cosi'
+    const int GLOW = 1700;      // quanto dura il bordo rosso
     // Trasparente ai clic, mai attiva, fuori dalla barra delle applicazioni, sempre sopra.
-    const int STYLE = 0x00080000 | 0x00000020 | 0x08000000 | 0x00000080 | 0x00000008;
+    const int LAYERED = 0x00080000, THROUGH = 0x00000020, STYLE = LAYERED | THROUGH | 0x08000000 | 0x00000080 | 0x00000008;
     static readonly IntPtr TOPMOST = new IntPtr(-1);
 
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+    [StructLayout(LayoutKind.Sequential)] struct PAIR { public int A, B; public PAIR(int a, int b) { A = a; B = b; } }
+    [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLEND { public byte Op, Flags, Alpha, Format; }
+    [StructLayout(LayoutKind.Sequential)] struct HEADER { public int Size, Width, Height; public short Planes, Bits; public int Compression, Image, X, Y, Used, Important; }
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr w, StringBuilder text, int max);
@@ -51,27 +66,149 @@ public class EloOverlay : Form
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out RECT r);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr w, int how);
+    [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr w, int what);
+    [DllImport("user32.dll")] static extern int SetWindowLongW(IntPtr w, int what, int value);
     [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr w);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr w, IntPtr dc);
+    [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr w, IntPtr screen, ref PAIR at, ref PAIR size, IntPtr from, ref PAIR start, int key, ref BLEND blend, int flags);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr thing);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr thing);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr dc, ref HEADER info, uint usage, out IntPtr bits, IntPtr section, uint offset);
 
-    class Block { public string Tone = "", Title = ""; public string[] Lines = new string[0]; }
+    /* ---------- una finestra disegnata punto per punto ---------- */
 
+    // Il foglio su cui si disegna: lo stesso pezzo di memoria per GDI+ e per Windows.
+    class Canvas : IDisposable
+    {
+        public readonly int W, H;
+        public readonly IntPtr Handle;
+        public readonly Bitmap Pic;
+        public Canvas(int w, int h)
+        {
+            W = Math.Max(1, w);
+            H = Math.Max(1, h);
+            HEADER info = new HEADER();
+            info.Size = 40;
+            info.Width = W;
+            info.Height = -H;
+            info.Planes = 1;
+            info.Bits = 32;
+            IntPtr bits;
+            Handle = CreateDIBSection(IntPtr.Zero, ref info, 0, out bits, IntPtr.Zero, 0);
+            if (Handle == IntPtr.Zero) throw new InvalidOperationException("memoria del disegno non disponibile");
+            Pic = new Bitmap(W, H, W * 4, PixelFormat.Format32bppPArgb, bits);
+        }
+        public void Dispose() { Pic.Dispose(); DeleteObject(Handle); }
+    }
+
+    class Glass : Form
+    {
+        bool shown;
+        public bool Up { get { return shown; } }
+        public Glass()
+        {
+            Text = "Elo Rip Dur1";
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            AutoScaleMode = AutoScaleMode.None;
+        }
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override CreateParams CreateParams
+        {
+            get { CreateParams p = base.CreateParams; p.ExStyle |= STYLE; return p; }
+        }
+        // Nemmeno un clic, mentre si spostano i riquadri, deve togliere il fuoco al gioco.
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x0021) { m.Result = new IntPtr(3); return; }
+            base.WndProc(ref m);
+        }
+        // Si puo' prendere con il mouse solo mentre si spostano i riquadri.
+        public void Solid(bool on)
+        {
+            int now = GetWindowLongW(Handle, -20);
+            int next = on ? now & ~THROUGH : now | THROUGH;
+            if (next != now) SetWindowLongW(Handle, -20, next);
+        }
+        public void Put(Canvas c, int x, int y, byte alpha)
+        {
+            IntPtr screen = GetDC(IntPtr.Zero), memory = CreateCompatibleDC(screen), old = SelectObject(memory, c.Handle);
+            PAIR at = new PAIR(x, y), size = new PAIR(c.W, c.H), start = new PAIR(0, 0);
+            BLEND blend = new BLEND();
+            blend.Alpha = alpha;
+            blend.Format = 1;
+            UpdateLayeredWindow(Handle, screen, ref at, ref size, memory, ref start, 0, ref blend, 2);
+            SelectObject(memory, old);
+            DeleteDC(memory);
+            ReleaseDC(IntPtr.Zero, screen);
+            if (!shown) SetWindowPos(Handle, TOPMOST, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040);
+            shown = true;
+        }
+        public void Drop()
+        {
+            if (shown) ShowWindow(Handle, 0);
+            shown = false;
+        }
+    }
+
+    /* ---------- quello che si mostra ---------- */
+
+    class Block { public string Pane = "", Tone = "", Title = ""; public string[] Lines = new string[0]; }
     // Un'etichetta sul tabellone: una faccia, se c'e', e un numero.
     class Mark { public RectangleF Box; public string Text; public int Face = -1; public Color Ink; public float Size; }
+    class Pulse { public int Kind; public float X, Y; }
 
-    List<Block> blocks = new List<Block>();
+    // Un riquadro: il suo posto e' in punti di uno schermo alto 1080, con x contato
+    // dal centro. Finche' nessuno lo sposta sta in fila con gli altri, a sinistra.
+    class Pane
+    {
+        public string Id, Label;
+        public int Mode = 1;                // 0 spento, 1 con Tab, 2 sempre
+        public bool Moved;
+        public int X, Y, W = 356;
+        public List<Block> Blocks = new List<Block>();
+        public Glass Window = new Glass();
+        public Rectangle Now;
+        public bool Stale = true;
+        public string Look = "";            // com'era l'ultima volta che si e' disegnato
+        public Canvas Art;
+        public bool Fresh;                  // disegnato, ma non ancora sullo schermo
+    }
+
+    readonly Dictionary<string, Pane> panes = new Dictionary<string, Pane>();
+    readonly List<Pane> order = new List<Pane>();
+    readonly Glass board = new Glass(), map = new Glass(), edge = new Glass(), help = new Glass();
     string[] labels = new string[0];
-    List<Mark> tags = new List<Mark>();
-    Rectangle panel;
-    bool shown, stale, trial;
+    bool trial, editing, chord, boardStale, mapStale;
+    Rectangle game;
+    float unit = 1;
     // Per capire cosa non va: da quanto si tiene Tab, da quanto il gioco e' davanti,
     // e l'ultima cosa detta.
     int held, front;
     bool pressed;
     string said = "";
-    float unit = 1;
+    // Il tasto del coach: quale, da quando e' giu', se si sta gia' ascoltando.
+    int coach;
+    int downAt;
+    bool down, talking, spent;
+    // La minimappa: dove, i segnali, quando e' cominciato l'ultimo pericolo, il calore.
+    Rectangle mini;
+    int[] seen;                             // x, y, lato nello schermo condiviso, e la sua misura
+    List<Pulse> pulses = new List<Pulse>();
+    bool frame;
+    int alarm = -1, glowing, heatForce;
+    string heat = "";
+    bool glow;
+    Canvas red;
+
     // Fogli di icone del progetto, a 14 colonne. Se mancano si scrive solo il testo.
     const int COLS = 14;
     readonly Image items, faces;
+    readonly Control desk = new Control();
 
     static Image Sheet(string folder, string name)
     {
@@ -83,24 +220,27 @@ public class EloOverlay : Form
     {
         items = Sheet(assets, "items.jpg");
         faces = Sheet(assets, "faces.jpg");
-        Text = "Elo Rip Dur1";
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        StartPosition = FormStartPosition.Manual;
-        AutoScaleMode = AutoScaleMode.None;
-        DoubleBuffered = true;
-        BackColor = Color.FromArgb(10, 20, 40);
-        Opacity = 0.93;
+        IntPtr made = desk.Handle;
+        foreach (Glass g in new Glass[] { board, map, edge, help }) made = g.Handle;
         System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
-        clock.Interval = 30;
+        clock.Interval = EVERY;
         clock.Tick += delegate { Look(); };
         clock.Start();
     }
 
-    protected override bool ShowWithoutActivation { get { return true; } }
-    protected override CreateParams CreateParams
+    Pane Get(string id)
     {
-        get { CreateParams p = base.CreateParams; p.ExStyle |= STYLE; return p; }
+        Pane p;
+        if (panes.TryGetValue(id, out p)) return p;
+        p = new Pane();
+        p.Id = id;
+        p.Label = id;
+        panes[id] = p;
+        order.Add(p);
+        IntPtr made = p.Window.Handle;
+        ShowWindow(made, 0);
+        Hands(p);
+        return p;
     }
 
     static bool Down(int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; }
@@ -108,14 +248,37 @@ public class EloOverlay : Form
     // Tab da solo, con il gioco in primo piano. Alt+Tab serve a uscire, non a guardare.
     void Look()
     {
-        bool any = blocks.Count > 0 || labels.Length > 0;
+        bool any = labels.Length > 0;
+        foreach (Pane p in order) if (p.Blocks.Count > 0 && p.Mode > 0) any = true;
         bool tab = Down(VK_TAB) && !Down(VK_ALT);
         IntPtr top = GetForegroundWindow();
         bool playing = IsGame(top);
-        IntPtr game = trial ? GetDesktopWindow() : any && tab && playing ? top : IntPtr.Zero;
         if (!trial) Explain(any, tab, playing, top);
-        if (game != IntPtr.Zero && (!shown || stale)) Place(game);
-        else if (game == IntPtr.Zero && shown) { ShowWindow(Handle, 0); shown = false; }
+        Coach(playing);
+        bool keys = Down(VK_CTRL) && Down(VK_SHIFT) && Down(VK_H);
+        if (keys && !chord && (playing || editing)) Edit(!editing);
+        chord = keys;
+        if (!playing && editing) Edit(false);
+        RECT r;
+        bool on = (trial || playing) && GetWindowRect(trial ? GetDesktopWindow() : top, out r) && Fit(r);
+        Panels(on, tab);
+        if (on && !trial && tab && labels.Length > 0) { if (!board.Up || boardStale) Board(); } else board.Drop();
+        Minimap(on && !trial);
+        if (!editing) help.Drop();
+    }
+
+    // Se il gioco ha cambiato posto o misura si ridisegna tutto.
+    bool Fit(RECT r)
+    {
+        Rectangle now = new Rectangle(r.L, r.T, r.R - r.L, r.B - r.T);
+        if (now.Width < 200 || now.Height < 200) return false;
+        if (now == game) return true;
+        game = now;
+        unit = now.Height / 1080f;
+        foreach (Pane p in order) p.Stale = true;
+        boardStale = mapStale = true;
+        if (red != null) { red.Dispose(); red = null; }
+        return true;
     }
 
     static bool IsGame(IntPtr w)
@@ -159,34 +322,274 @@ public class EloOverlay : Form
     {
         if (what == said) return;
         said = what;
+        Tell(what);
+    }
+    static void Tell(string what)
+    {
         Console.Out.WriteLine("!" + what);
         Console.Out.Flush();
     }
 
-    // La finestra copre il gioco, ma esiste solo dove c'e' qualcosa da leggere: il
-    // pannello a sinistra, dove il tabellone non arriva, e le etichette dell'oro.
-    void Place(IntPtr game)
+    // Un tocco chiede la prossima mossa; tenendolo premuto si parla. Il tasto arriva
+    // lo stesso anche al gioco: qui si guarda soltanto se e' giu'.
+    void Coach(bool playing)
     {
-        RECT r;
-        if (!GetWindowRect(game, out r)) return;
-        int wide = r.R - r.L, high = r.B - r.T;
-        if (wide < 200 || high < 200) return;
-        unit = high / 1080f;
-        int w = (int)Math.Min(high * 0.33f, wide * 0.24f);
-        int h = 0;
-        if (blocks.Count > 0) using (Graphics g = CreateGraphics()) h = Draw(g, w, false);
-        panel = new Rectangle((int)(14 * unit), (int)(high * 0.14f), w, Math.Min(h, (int)(high * 0.70f)));
-        tags = Tags(wide);
-        Region area = new Region(panel);
-        foreach (Mark t in tags) area.Union(t.Box);
-        Region old = Region;
-        Region = area;
-        if (old != null) old.Dispose();
-        SetWindowPos(Handle, TOPMOST, r.L, r.T, wide, high, 0x0010 | 0x0040);
-        shown = true;
-        stale = false;
-        Invalidate();
+        bool now = coach > 0 && Down(coach) && (playing || down);
+        if (now && !down) { down = true; downAt = Environment.TickCount; spent = false; }
+        else if (now && !spent)
+        {
+            int age = Environment.TickCount - downAt;
+            if (!talking && age >= HOLD) { talking = true; Tell("ascolta"); }
+            if (talking && age >= HOLD + LONG) { talking = false; spent = true; Tell("basta"); }
+        }
+        else if (!now && down)
+        {
+            down = false;
+            if (talking) { talking = false; Tell("basta"); }
+            else if (!spent) Tell("chiama");
+        }
     }
+
+    /* ---------- riquadri ---------- */
+
+    void Panels(bool on, bool tab)
+    {
+        // Prima quelli sempre accesi, cosi' premendo Tab non si spostano.
+        int y = (int)(game.Height * 0.14f), low = (int)(game.Height * 0.86f);
+        for (int turn = 2; turn >= 0; turn--)
+            foreach (Pane p in order)
+            {
+                if (p.Mode != turn) continue;
+                bool full = p.Blocks.Count > 0;
+                bool show = on && (trial ? full && p.Id == "prova" : editing ? p.Id != "prova" : full && (p.Mode == 2 || p.Mode == 1 && tab));
+                if (!show) { p.Window.Drop(); continue; }
+                int w = (int)Math.Min(p.W * unit, game.Width * 0.6f);
+                int x = p.Moved ? (int)(game.Width / 2f + p.X * unit) : (int)(14 * unit);
+                int top = p.Moved ? (int)(p.Y * unit) : y;
+                string look = w + "," + editing + "," + p.Mode;
+                if (p.Stale || !p.Window.Up || look != p.Look) Render(p, w, look);
+                int h = p.Now.Height;
+                if (!p.Moved)
+                {
+                    if (top + h > low && !editing) { p.Window.Drop(); continue; }
+                    y += h + (int)(8 * unit);
+                }
+                // Sempre dentro la finestra del gioco, anche cambiando schermo.
+                x = Math.Max(0, Math.Min(game.Width - w, x));
+                top = Math.Max(0, Math.Min(game.Height - Math.Min(h, game.Height), top));
+                Rectangle place = new Rectangle(game.X + x, game.Y + top, w, h);
+                if (place.Location != p.Now.Location || p.Fresh || !p.Window.Up) p.Window.Put(p.Art, place.X, place.Y, 255);
+                p.Now = place;
+                p.Fresh = false;
+            }
+    }
+
+    // Il tasto Ctrl+Maiusc+H: i riquadri si prendono con il mouse, si allargano
+    // dall'angolo, e il bottone in alto decide quando si vedono.
+    void Edit(bool on)
+    {
+        editing = on;
+        foreach (Pane p in order) { p.Window.Solid(on); p.Stale = true; }
+        if (!on) { Tell("fatto"); return; }
+        using (Canvas c = new Canvas((int)(620 * unit), (int)(44 * unit)))
+        using (Graphics g = Ready(c))
+        using (Font f = new Font("Segoe UI", 16 * unit, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (SolidBrush back = new SolidBrush(Color.FromArgb(240, 10, 20, 40)))
+        using (SolidBrush ink = new SolidBrush(Color.FromArgb(205, 250, 250)))
+        using (StringFormat line = Middle())
+        {
+            g.FillRectangle(back, 0, 0, c.W, c.H);
+            g.DrawString("Trascina i riquadri. Ctrl+Maiusc+H per finire.", f, ink, new RectangleF(0, 0, c.W, c.H), line);
+            help.Put(c, game.X + (game.Width - c.W) / 2, game.Y + (int)(60 * unit), 255);
+        }
+    }
+
+    float Bar { get { return 30 * unit; } }
+    static readonly string[] MODES = { "Spento", "Con Tab", "Sempre" };
+
+    void Hands(Pane p)
+    {
+        int how = 0;                        // 1 si sposta, 2 si allarga
+        Point from = Point.Empty;
+        Rectangle was = Rectangle.Empty;
+        p.Window.MouseDown += delegate(object o, MouseEventArgs e)
+        {
+            if (!editing || e.Button != MouseButtons.Left) return;
+            if (e.Y < Bar && e.X > p.Now.Width - 96 * unit)
+            {
+                p.Mode = (p.Mode + 2) % 3;
+                p.Stale = true;
+                Tell("modo " + p.Id + " " + p.Mode);
+                return;
+            }
+            how = e.X > p.Now.Width - 22 * unit && e.Y > p.Now.Height - 22 * unit ? 2 : 1;
+            from = Cursor.Position;
+            was = p.Now;
+        };
+        p.Window.MouseMove += delegate
+        {
+            if (how == 0) return;
+            Point at = Cursor.Position;
+            int dx = at.X - from.X, dy = at.Y - from.Y;
+            if (how == 2) { p.W = Math.Max(200, Math.Min(800, (int)((was.Width + dx) / unit))); return; }
+            p.Moved = true;
+            p.X = (int)((was.X + dx - game.X - game.Width / 2f) / unit);
+            p.Y = (int)((was.Y + dy - game.Y) / unit);
+        };
+        p.Window.MouseUp += delegate
+        {
+            if (how != 0) Tell(string.Format(CultureInfo.InvariantCulture, "posto {0} {1} {2} {3} {4}", p.Id, p.Moved ? 1 : 0, p.X, p.Y, p.W));
+            how = 0;
+        };
+    }
+
+    static Graphics Ready(Canvas c)
+    {
+        Graphics g = Graphics.FromImage(c.Pic);
+        g.Clear(Color.Transparent);
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        return g;
+    }
+    static StringFormat Middle()
+    {
+        StringFormat f = new StringFormat(StringFormatFlags.NoWrap);
+        f.Alignment = StringAlignment.Center;
+        f.LineAlignment = StringAlignment.Center;
+        return f;
+    }
+
+    void Render(Pane p, int w, string look)
+    {
+        int h;
+        using (Canvas probe = new Canvas(8, 8))
+        using (Graphics g = Ready(probe)) h = Draw(g, p, w, false);
+        h = Math.Min(h, (int)(game.Height * 0.8f));
+        Canvas c = new Canvas(w, h);
+        using (Graphics g = Ready(c))
+        {
+            using (SolidBrush back = new SolidBrush(Color.FromArgb(236, 10, 20, 40))) g.FillRectangle(back, 0, 0, w, h);
+            Draw(g, p, w, true);
+            g.SmoothingMode = SmoothingMode.None;
+            using (Pen line = new Pen(editing ? Color.FromArgb(200, 170, 110) : Color.FromArgb(120, 90, 40), Math.Max(1, unit)))
+                g.DrawRectangle(line, 0, 0, w - 1, h - 1);
+        }
+        if (p.Art != null) p.Art.Dispose();
+        p.Art = c;
+        p.Now = new Rectangle(p.Now.Location, new Size(w, h));
+        p.Look = look;
+        p.Stale = false;
+        p.Fresh = true;
+    }
+
+    static Color Ink(string tone)
+    {
+        if (tone == "first") return Color.FromArgb(205, 250, 250);
+        if (tone == "alert") return Color.FromArgb(255, 150, 140);
+        return Color.FromArgb(200, 170, 110);
+    }
+
+    // Misura e disegno sono la stessa cosa, cosi' il riquadro e' alto quanto serve.
+    int Draw(Graphics g, Pane p, int w, bool paint)
+    {
+        float pad = 14 * unit, y = pad, room = w - pad * 2;
+        using (Font head = new Font("Segoe UI", 18 * unit, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (Font body = new Font("Segoe UI", 16 * unit, FontStyle.Regular, GraphicsUnit.Pixel))
+        using (Font small = new Font("Segoe UI", 14 * unit, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (SolidBrush text = new SolidBrush(Color.FromArgb(240, 230, 210)))
+        {
+            if (editing)
+            {
+                if (paint) using (SolidBrush bar = new SolidBrush(Color.FromArgb(255, 70, 55, 20))) using (StringFormat line = Middle())
+                {
+                    g.FillRectangle(bar, 0, 0, w, Bar);
+                    g.DrawString(MODES[p.Mode], small, text, new RectangleF(w - 96 * unit, 0, 96 * unit, Bar), line);
+                    line.Alignment = StringAlignment.Near;
+                    line.Trimming = StringTrimming.EllipsisCharacter;
+                    g.DrawString(p.Label, small, text, new RectangleF(pad, 0, w - 96 * unit - pad, Bar), line);
+                }
+                y += Bar;
+                if (p.Blocks.Count == 0) y += Write(g, "Qui, durante la partita.", body, text, pad, y, room, 26 * unit, paint);
+            }
+            for (int i = 0; i < p.Blocks.Count; i++)
+            {
+                Block b = p.Blocks[i];
+                if (i > 0) y += 11 * unit;
+                using (SolidBrush ink = new SolidBrush(Ink(b.Tone))) y += Write(g, b.Title, head, ink, pad, y, room, 30 * unit, paint);
+                foreach (string line in b.Lines)
+                {
+                    if (line.StartsWith("\x1c", StringComparison.Ordinal)) { if (paint) Graph(g, line.Substring(1), pad, y + 6 * unit, room, 70 * unit); y += 80 * unit; }
+                    else y += 3 * unit + Write(g, line, body, text, pad, y + 3 * unit, room, 26 * unit, paint);
+                }
+            }
+            if (editing && paint) using (Pen grip = new Pen(Color.FromArgb(200, 170, 110), Math.Max(1, 2 * unit)))
+            {
+                float low = Math.Min(y + pad, game.Height * 0.8f);
+                for (int i = 1; i <= 3; i++) g.DrawLine(grip, w - i * 5 * unit, low - 3 * unit, w - 3 * unit, low - i * 5 * unit);
+            }
+        }
+        return (int)Math.Ceiling(y + pad);
+    }
+
+    float Write(Graphics g, string s, Font f, Brush b, float x, float y, float room, float icon, bool paint)
+    {
+        int cut = s.IndexOf('\x1d');
+        float tall = 0;
+        if (cut >= 0)
+        {
+            foreach (string n in s.Substring(0, cut).Split(','))
+            {
+                int i = Number(n);
+                // Da mille in su sono le facce dei campioni.
+                Image sheet = i >= 1000 ? faces : items;
+                if (sheet == null || i < 0) continue;
+                if (paint) Stamp(g, sheet, i % 1000, x, y, icon);
+                tall = icon;
+                x += icon + 5 * unit;
+                room -= icon + 5 * unit;
+            }
+            s = s.Substring(cut + 1);
+        }
+        SizeF size = g.MeasureString(s, f, (int)Math.Max(1, room));
+        float high = Math.Max(tall, size.Height);
+        if (paint) g.DrawString(s, f, b, new RectangleF(x, y + (high - size.Height) / 2, room, size.Height + 2));
+        return high;
+    }
+
+    // Una linea attorno allo zero: verde sopra, rossa sotto.
+    void Graph(Graphics g, string text, float x, float y, float w, float h)
+    {
+        string[] f = text.Split(',');
+        if (f.Length < 2) return;
+        float[] v = new float[f.Length];
+        float most = 1;
+        for (int i = 0; i < v.Length; i++) { v[i] = Signed(f[i]); most = Math.Max(most, Math.Abs(v[i])); }
+        float mid = y + h / 2;
+        PointF[] line = new PointF[v.Length];
+        for (int i = 0; i < v.Length; i++) line[i] = new PointF(x + w * i / (v.Length - 1), mid - v[i] / most * h / 2);
+        for (int side = 0; side < 2; side++)
+        {
+            Color ink = side == 0 ? Color.FromArgb(130, 230, 170) : Color.FromArgb(255, 150, 140);
+            GraphicsState before = g.Save();
+            g.SetClip(new RectangleF(x - 2, side == 0 ? y - 2 : mid, w + 4, h / 2 + 2));
+            using (GraphicsPath area = new GraphicsPath())
+            using (SolidBrush fill = new SolidBrush(Color.FromArgb(60, ink)))
+            using (Pen pen = new Pen(ink, 2 * unit))
+            {
+                area.AddLine(x, mid, line[0].X, line[0].Y);
+                area.AddLines(line);
+                area.AddLine(line[line.Length - 1].X, line[line.Length - 1].Y, x + w, mid);
+                area.CloseFigure();
+                g.FillPath(fill, area);
+                g.DrawLines(pen, line);
+            }
+            g.Restore(before);
+        }
+        using (Pen zero = new Pen(Color.FromArgb(120, 190, 190, 180), Math.Max(1, unit))) g.DrawLine(zero, x, mid, x + w, mid);
+    }
+
+    /* ---------- etichette sul tabellone ---------- */
 
     // Oro, verde, rosso, grigio.
     static readonly Color[] INKS = { Color.FromArgb(240, 215, 140), Color.FromArgb(130, 230, 170), Color.FromArgb(255, 150, 140), Color.FromArgb(190, 190, 180) };
@@ -199,10 +602,8 @@ public class EloOverlay : Form
         foreach (string s in labels)
         {
             int cut = s.IndexOf('\x1d');
-            string[] f = cut < 0 ? new string[0] : s.Substring(0, cut).Split(',');
-            if (f.Length < 7) continue;
-            int[] n = new int[7];
-            for (int i = 0; i < 7; i++) if (!int.TryParse(f[i], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out n[i])) n[i] = -1;
+            int[] n = Numbers(cut < 0 ? "" : s.Substring(0, cut), 7);
+            if (n == null) continue;
             Mark t = new Mark();
             t.Box = new RectangleF((int)(wide / 2f + n[0] * unit), (int)(n[1] * unit), (int)(n[2] * unit), (int)(n[3] * unit));
             if (t.Box.Width < 1 || t.Box.Height < 1 || n[4] < 1) continue;
@@ -214,7 +615,46 @@ public class EloOverlay : Form
         }
         return all;
     }
+
+    void Board()
+    {
+        List<Mark> tags = Tags(game.Width);
+        if (tags.Count == 0) { board.Drop(); return; }
+        RectangleF all = tags[0].Box;
+        foreach (Mark t in tags) all = RectangleF.Union(all, t.Box);
+        all.Intersect(new RectangleF(0, 0, game.Width, game.Height));
+        if (all.Width < 1 || all.Height < 1) { board.Drop(); return; }
+        using (Canvas c = new Canvas((int)Math.Ceiling(all.Width), (int)Math.Ceiling(all.Height)))
+        using (Graphics g = Ready(c))
+        using (StringFormat line = Middle())
+        using (SolidBrush back = new SolidBrush(Color.FromArgb(236, 6, 20, 28)))
+        {
+            g.SmoothingMode = SmoothingMode.None;
+            foreach (Mark t in tags)
+            {
+                RectangleF room = t.Box;
+                room.Offset(-all.X, -all.Y);
+                g.FillRectangle(back, room);
+                if (Stamp(g, faces, t.Face, room.X + unit, room.Y + unit, room.Height - 2 * unit)) { room.X += room.Height; room.Width -= room.Height; }
+                using (Font f = new Font("Segoe UI", t.Size * unit, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (SolidBrush ink = new SolidBrush(t.Ink)) g.DrawString(t.Text, f, ink, room, line);
+            }
+            board.Put(c, game.X + (int)all.X, game.Y + (int)all.Y, 255);
+        }
+        boardStale = false;
+    }
+
     static int Number(string s) { int n; return int.TryParse(s, out n) ? n : -1; }
+    static int Signed(string s) { int n; return int.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out n) ? n : 0; }
+    // Una lista di numeri con la virgola, oppure null se ne manca qualcuno.
+    static int[] Numbers(string s, int least)
+    {
+        string[] f = s.Split(',');
+        if (f.Length < least) return null;
+        int[] n = new int[f.Length];
+        for (int i = 0; i < n.Length; i++) if (!int.TryParse(f[i], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out n[i])) return null;
+        return n;
+    }
 
     static bool Stamp(Graphics g, Image sheet, int i, float x, float y, float size)
     {
@@ -226,91 +666,105 @@ public class EloOverlay : Form
         return true;
     }
 
-    static Color Ink(string tone)
+    /* ---------- minimappa ---------- */
+
+    // Pericolo, roaming, jungler.
+    static readonly Color[] PULSE = { Color.FromArgb(255, 70, 60), Color.FromArgb(255, 170, 60), Color.FromArgb(200, 120, 255) };
+
+    /*
+     * Gli anelli stanno fuori dalle icone, e il calore e' sfumato e mai rosso: quello
+     * che si disegna qui finisce anche nello schermo condiviso, e js/eye.js deve
+     * continuare a riconoscere le facce che ci sono sotto.
+     */
+    void Minimap(bool on)
     {
-        if (tone == "first") return Color.FromArgb(205, 250, 250);
-        if (tone == "alert") return Color.FromArgb(255, 150, 140);
-        return Color.FromArgb(200, 170, 110);
+        int age = Environment.TickCount - glowing;
+        bool lit = on && glow && alarm > 0 && age >= 0 && age < GLOW;
+        if (lit) Edges(age); else edge.Drop();
+        if (!on || seen == null || pulses.Count == 0 && heat.Length == 0 && !frame && !editing) { map.Drop(); return; }
+        // Il calore sta fermo: si ridisegna di continuo solo se c'e' qualcosa che pulsa.
+        if (map.Up && !mapStale && pulses.Count == 0 && !frame) return;
+        if (seen[3] <= 0 || seen[4] <= 0 || seen[2] < 20) return;
+        float kx = (float)game.Width / seen[3], ky = (float)game.Height / seen[4];
+        mini = new Rectangle((int)(seen[0] * kx), (int)(seen[1] * ky), (int)(seen[2] * kx), (int)(seen[2] * ky));
+        if (mini.Width > game.Height * 0.7f) return;
+        int pad = (int)(14 * unit);
+        using (Canvas c = new Canvas(mini.Width + pad * 2, mini.Height + pad * 2))
+        using (Graphics g = Ready(c))
+        {
+            RectangleF area = new RectangleF(pad, pad, mini.Width, mini.Height);
+            if (heat.Length > 0) Heat(g, area);
+            double beat = Math.Sin(Environment.TickCount % 900 / 900.0 * 2 * Math.PI) / 2 + 0.5;
+            foreach (Pulse p in pulses)
+            {
+                Color ink = PULSE[p.Kind];
+                float x = area.X + p.X * area.Width, y = area.Y + p.Y * area.Height;
+                for (int i = 0; i < 2; i++)
+                {
+                    float r = area.Width * (0.078f + 0.022f * i + 0.018f * (float)beat);
+                    using (Pen ring = new Pen(Color.FromArgb((int)((i == 0 ? 235 : 110) * (0.55 + 0.45 * beat)), ink), (i == 0 ? 2.5f : 2f) * unit))
+                        g.DrawEllipse(ring, x - r, y - r, r * 2, r * 2);
+                }
+            }
+            if (frame || editing) using (Pen line = new Pen(Color.FromArgb(frame ? (int)(90 + 165 * beat) : 200, frame ? PULSE[0] : Color.FromArgb(200, 170, 110)), 5 * unit))
+                g.DrawRectangle(line, pad - 4 * unit, pad - 4 * unit, mini.Width + 8 * unit, mini.Height + 8 * unit);
+            map.Put(c, game.X + mini.X - pad, game.Y + mini.Y - pad, 255);
+        }
+        mapStale = false;
     }
 
-    // Misura e disegno sono la stessa cosa, cosi' il riquadro e' alto quanto serve.
-    int Draw(Graphics g, int w, bool paint)
+    const string STEPS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_";
+    void Heat(Graphics g, RectangleF area)
     {
-        float pad = 16 * unit, y = pad, room = w - pad * 2;
-        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-        using (Font head = new Font("Segoe UI", 18 * unit, FontStyle.Bold, GraphicsUnit.Pixel))
-        using (Font body = new Font("Segoe UI", 16 * unit, FontStyle.Regular, GraphicsUnit.Pixel))
-        using (SolidBrush text = new SolidBrush(Color.FromArgb(240, 230, 210)))
+        int n = (int)Math.Round(Math.Sqrt(heat.Length));
+        if (n * n != heat.Length) return;
+        using (Bitmap small = new Bitmap(n, n, PixelFormat.Format32bppArgb))
         {
-            for (int i = 0; i < blocks.Count; i++)
+            for (int i = 0; i < heat.Length; i++)
             {
-                Block b = blocks[i];
-                if (i > 0) y += 11 * unit;
-                using (SolidBrush ink = new SolidBrush(Ink(b.Tone))) y += Write(g, b.Title, head, ink, pad, y, room, 30 * unit, paint);
-                foreach (string line in b.Lines) y += 3 * unit + Write(g, line, body, text, pad, y + 3 * unit, room, 26 * unit, paint);
+                int v = Math.Max(0, STEPS.IndexOf(heat[i]));
+                small.SetPixel(i % n, i / n, Color.FromArgb(Math.Min(200, v * heatForce / 63), 150, 90, 255));
+            }
+            using (ImageAttributes edges = new ImageAttributes())
+            {
+                edges.SetWrapMode(WrapMode.TileFlipXY);
+                g.DrawImage(small, Rectangle.Round(area), 0, 0, n, n, GraphicsUnit.Pixel, edges);
             }
         }
-        return (int)Math.Ceiling(y + pad);
-    }
-    float Write(Graphics g, string s, Font f, Brush b, float x, float y, float room, float icon, bool paint)
-    {
-        int cut = s.IndexOf('\x1d');
-        float tall = 0;
-        if (cut >= 0)
-        {
-            foreach (string n in s.Substring(0, cut).Split(','))
-            {
-                int i = Number(n);
-                if (items == null || i < 0) continue;
-                if (paint) Stamp(g, items, i, x, y, icon);
-                tall = icon;
-                x += icon + 5 * unit;
-                room -= icon + 5 * unit;
-            }
-            s = s.Substring(cut + 1);
-        }
-        SizeF size = g.MeasureString(s, f, (int)room);
-        float high = Math.Max(tall, size.Height);
-        if (paint) g.DrawString(s, f, b, new RectangleF(x, y + (high - size.Height) / 2, room, size.Height + 2));
-        return high;
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    // Due lampi rossi ai lati dello schermo, che non coprono il centro.
+    void Edges(int age)
     {
-        Graphics g = e.Graphics;
-        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        if (blocks.Count > 0)
+        if (red == null)
         {
-            GraphicsState before = g.Save();
-            g.SetClip(panel);
-            g.TranslateTransform(panel.X, panel.Y);
-            Draw(g, panel.Width, true);
-            using (Pen edge = new Pen(Color.FromArgb(120, 90, 40), Math.Max(1, unit)))
-                g.DrawRectangle(edge, 0, 0, panel.Width - 1, panel.Height - 1);
-            g.Restore(before);
-        }
-        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-        using (StringFormat line = new StringFormat(StringFormatFlags.NoWrap))
-        using (SolidBrush back = new SolidBrush(Color.FromArgb(6, 20, 28)))
-        {
-            line.Alignment = StringAlignment.Center;
-            line.LineAlignment = StringAlignment.Center;
-            foreach (Mark t in tags)
+            red = new Canvas(game.Width, game.Height);
+            int w = (int)(game.Height * 0.11f);
+            using (Graphics g = Graphics.FromImage(red.Pic))
             {
-                g.FillRectangle(back, t.Box);
-                RectangleF room = t.Box;
-                if (Stamp(g, faces, t.Face, room.X + unit, room.Y + unit, room.Height - 2 * unit)) { room.X += room.Height; room.Width -= room.Height; }
-                using (Font f = new Font("Segoe UI", t.Size * unit, FontStyle.Bold, GraphicsUnit.Pixel))
-                using (SolidBrush ink = new SolidBrush(t.Ink)) g.DrawString(t.Text, f, ink, room, line);
+                g.Clear(Color.Transparent);
+                g.CompositingMode = CompositingMode.SourceCopy;
+                for (int i = 0; i < w; i++)
+                {
+                    float k = 1 - (float)i / w;
+                    using (Pen p = new Pen(Color.FromArgb((int)(190 * k * k), 230, 20, 20))) g.DrawRectangle(p, i, i, game.Width - 1 - i * 2, game.Height - 1 - i * 2);
+                }
             }
         }
+        double wave = Math.Sin(Math.PI * 2 * age / GLOW);
+        edge.Put(red, game.X, game.Y, (byte)(255 * Math.Abs(wave)));
     }
+
+    /* ---------- quello che arriva dal programma ---------- */
 
     void Take(string line)
     {
-        trial = line.StartsWith("\x02", StringComparison.Ordinal);
+        char first = line.Length > 0 ? line[0] : ' ';
+        if (first == '\x03') { TakeMap(line.Substring(1)); return; }
+        if (first == '\x04') { TakeSetup(line.Substring(1)); return; }
+        trial = first == '\x02';
         if (trial) line = line.Substring(1);
-        List<Block> next = new List<Block>();
+        Dictionary<string, List<Block>> next = new Dictionary<string, List<Block>>();
         labels = new string[0];
         foreach (string part in line.Split('\x1e'))
         {
@@ -323,15 +777,77 @@ public class EloOverlay : Form
                 continue;
             }
             Block b = new Block();
-            b.Tone = f[0];
+            int cut = f[0].IndexOf('/');
+            b.Pane = trial ? "prova" : cut > 0 ? f[0].Substring(0, cut) : "consigli";
+            b.Tone = f[0].Substring(cut + 1);
             b.Title = f[1];
             b.Lines = new string[f.Length - 2];
             Array.Copy(f, 2, b.Lines, 0, b.Lines.Length);
-            next.Add(b);
+            if (!next.ContainsKey(b.Pane)) next[b.Pane] = new List<Block>();
+            next[b.Pane].Add(b);
         }
-        blocks = next;
+        foreach (string id in next.Keys) Get(id);
         // Se e' gia' aperto si rifa' al prossimo giro, anche nell'altezza.
-        stale = true;
+        foreach (Pane p in order)
+        {
+            List<Block> now = next.ContainsKey(p.Id) ? next[p.Id] : new List<Block>();
+            if (Same(now, p.Blocks)) continue;
+            p.Blocks = now;
+            p.Stale = true;
+        }
+        boardStale = true;
+    }
+    static bool Same(List<Block> a, List<Block> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++) if (a[i].Tone != b[i].Tone || a[i].Title != b[i].Title || string.Join("\n", a[i].Lines) != string.Join("\n", b[i].Lines)) return false;
+        return true;
+    }
+
+    void TakeMap(string line)
+    {
+        string[] f = line.Split('\x1e');
+        seen = f.Length >= 5 ? Numbers(f[0], 5) : null;
+        pulses = new List<Pulse>();
+        frame = false;
+        heat = "";
+        mapStale = true;
+        if (seen == null) return;
+        foreach (string s in f[1].Split(';'))
+        {
+            int[] n = Numbers(s, 3);
+            if (n == null || n[0] < 0 || n[0] >= PULSE.Length) continue;
+            Pulse p = new Pulse();
+            p.Kind = n[0];
+            p.X = n[1] / 1000f;
+            p.Y = n[2] / 1000f;
+            pulses.Add(p);
+        }
+        frame = f[2] == "1";
+        // Ogni pericolo nuovo ha un numero nuovo: il bordo lampeggia una volta sola.
+        int count = Number(f[3]);
+        if (alarm >= 0 && count > alarm || alarm < 0 && count > 0) glowing = Environment.TickCount;
+        alarm = count;
+        int cut = f[4].IndexOf(',');
+        if (cut > 0) { heatForce = Math.Max(0, Math.Min(400, Number(f[4].Substring(0, cut)))); heat = f[4].Substring(cut + 1); }
+    }
+
+    void TakeSetup(string line)
+    {
+        string[] f = line.Split('\x1e');
+        int[] n = Numbers(f[0], 2);
+        if (n != null) { coach = n[0] > 0 && n[0] < 256 ? n[0] : 0; glow = n[1] == 1; }
+        for (int i = 1; i < f.Length; i++)
+        {
+            string[] s = f[i].Split('\x1f');
+            int[] v = s.Length < 3 ? null : Numbers(s[2], 5);
+            if (v == null) continue;
+            Pane p = Get(s[0]);
+            p.Label = s[1];
+            // Mentre si trascinano comanda la mano.
+            if (!editing) { p.Mode = Math.Max(0, Math.Min(2, v[0])); p.Moved = v[1] == 1; p.X = v[2]; p.Y = v[3]; p.W = Math.Max(200, Math.Min(800, v[4])); }
+            p.Stale = true;
+        }
     }
 
     void Listen(int port)
@@ -353,7 +869,7 @@ public class EloOverlay : Form
                         while ((text = input.ReadLine()) != null)
                         {
                             string now = text;
-                            BeginInvoke((MethodInvoker)delegate { Take(now); });
+                            desk.BeginInvoke((MethodInvoker)delegate { Take(now); });
                         }
                     }
                 }
@@ -361,22 +877,21 @@ public class EloOverlay : Form
         }
         catch (IOException) { }
         catch (SocketException) { }
-        BeginInvoke((MethodInvoker)delegate { Application.Exit(); });
+        desk.BeginInvoke((MethodInvoker)delegate { Application.Exit(); });
     }
 
     public static void Run(int port, string assets)
     {
-        // Senza questo, con lo zoom di Windows al 125% il riquadro finirebbe fuori posto.
+        // Senza questo, con lo zoom di Windows al 125% i riquadri finirebbero fuori posto.
         try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
-        EloOverlay form = new EloOverlay(assets);
-        IntPtr made = form.Handle;
+        EloOverlay all = new EloOverlay(assets);
         // Il programma parte nascosto, e Windows applica "nascosto" alla prima
         // richiesta di mostrare una finestra: meglio che sia questa.
-        ShowWindow(made, 0);
-        Thread reader = new Thread(delegate() { form.Listen(port); });
+        ShowWindow(all.board.Handle, 0);
+        Thread reader = new Thread(delegate() { all.Listen(port); });
         reader.IsBackground = true;
         reader.Start();
         Application.Run();
-        GC.KeepAlive(made);
+        GC.KeepAlive(all);
     }
 }
