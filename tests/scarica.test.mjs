@@ -4,7 +4,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { crawl, door, had } from "../tools/stats/scarica.mjs";
+import { crawl, door, had, slim } from "../tools/stats/scarica.mjs";
 
 const reply = (status, body, headers = {}) => ({ ok: status === 200, status, headers: { get: (k) => headers[k] ?? null }, json: async () => body });
 
@@ -30,13 +30,13 @@ test("se Riot dice di aspettare si aspetta, se la chiave non va ci si ferma", as
 // Un finto Riot: ogni giocatore ha le sue partite, dalla piu' recente.
 function riot(games) {
   const asked = [];
-  const info = (id) => ({ metadata: { matchId: id }, info: { gameVersion: games[id].v, gameDuration: games[id].long ?? 1800, participants: Array(10).fill({}) } });
+  const info = (id) => ({ metadata: { matchId: id }, info: { gameVersion: games[id].v, gameDuration: games[id].long ?? 1800, participants: Array.from({ length: 10 }, (_, i) => ({ puuid: `segreto${i}`, riotIdGameName: "Nome", championId: 1 })) } });
   return { asked, async local(path) { return /challenger/.test(path) ? { entries: [{ puuid: "a" }, { puuid: "b" }] } : /page=/.test(path) ? [] : { entries: [] }; },
     async wide(path) {
       asked.push(path);
       if (/by-puuid/.test(path)) return Object.keys(games).filter((id) => games[id].who.includes(/by-puuid\/(\w+)/.exec(path)[1]));
       const id = /matches\/(\w+)/.exec(path)[1];
-      return /timeline/.test(path) ? { info: { frames: [1] } } : info(id);
+      return /timeline/.test(path) ? { info: { frames: [{ timestamp: 0, events: [], participantFrames: {} }] } } : info(id);
     } };
 }
 test("si tengono solo le partite della patch chiesta, una volta sola", async () => {
@@ -65,4 +65,24 @@ test("ci si puo' fermare e riprendere, anche con un pezzo rotto in fondo", async
   appendFileSync(file, row("EUW1_4"));
   assert.deepEqual(gunzipSync(readFileSync(file)).toString().match(/EUW1_\d/g), ["EUW1_1", "EUW1_2", "EUW1_4"]);
   rmSync(dir, { recursive: true });
+});
+
+test("di una partita resta solo quello che serve, senza nomi", () => {
+  const row = slim({ stratum: "high", match: { metadata: { matchId: "EUW1_1", participants: ["segreto"] }, info: { gameVersion: "16.24.1", gameId: 5, participants: [{ puuid: "segreto", riotIdGameName: "Nome", summonerName: "Nome", championId: 7, challenges: {} }] } },
+    timeline: { metadata: { participants: ["segreto"] }, info: { participants: [{ puuid: "segreto" }], frames: [{ timestamp: 1, events: [{ type: "WARD_PLACED" }, { type: "CHAMPION_KILL", killerId: 1, victimDamageReceived: [{ name: "Nome" }] }], participantFrames: { 1: { totalGold: 500, championStats: { health: 9, armor: 3 } } } }] } } });
+  assert.doesNotMatch(JSON.stringify(row), /segreto|Nome|challenges|WARD/);
+  assert.equal(row.match.info.participants[0].championId, 7);
+  assert.deepEqual(row.timeline.info.frames[0].events, [{ type: "CHAMPION_KILL", killerId: 1 }]);
+  assert.deepEqual(row.timeline.info.frames[0].participantFrames[1], { totalGold: 500, championStats: { health: 9 } });
+});
+
+test("da piu' server insieme il conto e' uno solo", async () => {
+  const make = (a, n) => riot(Object.fromEntries(Array.from({ length: n }, (_, i) => [`${a}_${100 - i}`, { v: "16.24.1.1", who: "ab" }])));
+  const rows = [];
+  const seen = new Set();
+  const tally = { got: 0, start: 0, t0: 0 };
+  await Promise.all([make("EUW1", 30), make("KR", 30)].map((doors) => crawl({ ...doors, patch: "16.24", most: 20, seen, tally, group: 3, save: (r) => rows.push(...r), log() {} })));
+  assert.ok(rows.length >= 20 && rows.length <= 21, String(rows.length));
+  assert.equal(new Set(rows.map((r) => r.match.metadata.matchId)).size, rows.length);
+  assert.ok(["EUW1", "KR"].every((a) => rows.some((r) => r.match.metadata.matchId.startsWith(a))));
 });

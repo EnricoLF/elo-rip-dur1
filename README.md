@@ -224,13 +224,12 @@ Cosa aspettarsi davvero:
 
 ### Rifare i numeri con partite nuove
 
-**Scaricare partite recenti.** Serve una chiave di Riot, che si crea gratis su [developer.riotgames.com](https://developer.riotgames.com): quella da sviluppatore scade dopo 24 ore. Si mette nella variabile `RIOT_API_KEY`, oppure da sola in `tools/stats/chiave-riot.txt`, che non finisce su GitHub. Poi:
+**Scaricare partite recenti.** Doppio clic su `Scarica-partite.bat` (altrove `npm run partite`). Serve una chiave di Riot, gratis: si entra su [developer.riotgames.com](https://developer.riotgames.com), si preme **Regenerate API Key**, si copia e si incolla quando il programma la chiede. Vale 24 ore, e resta in `tools/stats/chiave-riot.txt`, che non finisce su GitHub.
 
-```
-npm run partite -- --quante 10000 --file nuove.jsonl.gz
-```
-
-Prende le classificate in singolo dell'ultima patch dai giocatori di livello alto di EUW (`--server na1`, `kr`... per gli altri, `--patch 16.23` per un'altra patch). Resta dentro i limiti di Riot: con una chiave da sviluppatore sono circa 1.500 partite all'ora. Se si ferma, lo stesso comando continua da dov'era. Il file contiene gli identificativi dei giocatori: va tenuto sul PC, e git lo ignora già.
+- **Cosa prende.** Le classificate in singolo dell'ultima patch, dai giocatori di livello alto di EUW, Nord America e Corea. Si ferma a 30.000, in `nuove.jsonl.gz` nella cartella dell'app.
+- **Quanto ci mette.** Con una chiave da sviluppatore circa 4.000 partite all'ora: i limiti di Riot [valgono per regione](https://developer.riotgames.com/rate-limiting.html), quindi i tre server vanno insieme. 30.000 partite sono una notte e circa 500 MB. Si può chiudere quando si vuole: riaprendolo continua da dov'era. Il PC non deve andare in sospensione.
+- **Cosa c'è nel file.** Solo i dati che servono ai conti, senza nomi né identificativi dei giocatori. C'è però il numero della partita, da cui con una chiave si risale a chi giocava: meglio non pubblicarlo. Git lo ignora già.
+- **Altre scelte.** `Scarica-partite.bat --quante 10000 --server euw1 --patch 16.23`.
 
 Quando si scaricano altre partite, o esce una patch, si rifà tutto con un comando. Servono Python con numpy e msgspec, Node.js e almeno un archivio di partite (quello qui sopra è di 16,5 GB):
 
@@ -281,6 +280,7 @@ I singoli passi sono in `tools/stats/tutto.mjs`, e ogni programma spiega in cima
 | `js/diary.js`, `js/habits.js`, `js/review.js` | Riepilogo a fine partita, cosa si ripete, ultime partite viste |
 | `js/demo.js` | La partita finta |
 | `companion/server.mjs`, `Avvia.bat` | Il programma che si collega al client |
+| `Scarica-partite.bat`, `tools/stats/scarica.mjs` | Scarica partite recenti per rifare i numeri |
 | `companion/client.mjs` | Cosa si scrive nel client e cosa si legge di chi gioca |
 | `companion/overlay.mjs`, `companion/overlay.ps1`, `companion/Overlay.cs` | Le finestre sopra il gioco, solo per Windows |
 | `companion/feed.mjs` | Come i programmi a parte trovano l'app aperta |

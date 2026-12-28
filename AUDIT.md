@@ -22,7 +22,7 @@ L'obiettivo è portarla pronta alla prima prova in una **partita personalizzata*
 ## Come avviarla
 
 - L'app non ha dipendenze npm e non si compila. Serve Node.js 20 o più recente. Solo `bot/` e `coach/`, facoltativi, hanno le loro librerie.
-- `npm test`: test delle regole, senza browser. Dovrebbero essere 164.
+- `npm test`: test delle regole, senza browser. Dovrebbero essere 166.
 - `npm run live -- --no-open`: programma locale su `http://127.0.0.1:4321`. Senza client l'app funziona comunque; **Guarda una partita finta** mostra draft e partita.
 - `tests/fake-client.js` simula client e partita: con `serve` e `watch` di `companion/server.mjs` si prova tutto il percorso.
 - Aprire `index.html` da file deve bastare per tutto, tranne il collegamento al client.
@@ -143,7 +143,7 @@ Non riportarli come scoperte, ma dicci se sono più gravi di come li descriviamo
 - L'API del client non è supportata ufficialmente da Riot e può cambiare.
 - La lettura della minimappa non è approvata da Riot.
 - Le ondate (`js/wave.js`) sono state provate su una sola minimappa vera e su partite simulate, mai dal vivo.
-- `npm run partite` è stato provato solo con un Riot finto: serve una chiave.
+- `Scarica-partite.bat` è stato provato solo con un Riot finto, e su Windows solo con Wine.
 - `npm run statistiche` è stato provato per intero solo su un pezzo di archivio (11.000 partite, dove alcuni test non passano per i pochi dati). Con l'archivio completo sono stati lanciati i singoli programmi.
 - Ultimo avvistamento e lettura senza condivisione sono stati provati solo con Wine e una finestra finta, mai sul gioco vero.
 - L'archivio di partite usato per le statistiche non dichiara una licenza; nel repository ci sono solo medie.
