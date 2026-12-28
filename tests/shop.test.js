@@ -145,6 +145,23 @@ test("quello che avanza va su stivali, oggetto dopo o lume di controllo", () => 
   assert.ok(!late.whole && late.quick.left <= 1150);
 });
 
+test("in base, senza niente, si dice con che cosa partire", () => {
+  // Dallo strumento di allenamento vero: Ambessa, 55 secondi, 500 di oro, solo il ciondolo.
+  const go = (o) => S.trip({ id: "Ambessa", role: "top", items: [3340], gold: 500, minute: 55 / 60, foes: [{ id: "Lillia", role: "jungle", items: [] }], ...o }).first;
+  const f = go();
+  assert.match(f.name, /^(Scudo|Lama) di Doran$/);
+  assert.equal(f.potions, 1);
+  assert.match(f.alt.name, /^(Scudo|Lama) di Doran$/);
+  assert.notEqual(f.alt.name, f.name);
+  assert.equal(go({ id: "Ahri", role: "mid" }).potions, 2);
+  assert.equal(go({ id: "Thresh", role: "support" }).name, "Atlante del mondo");
+  assert.match(go({ id: "Lillia", role: "jungle", foes: [] }).name, /Passavento|Artigliardente|Calcamuschio/);
+  // Comprato l'oggetto, passato il tempo o con l'oro infinito, si guarda al prossimo.
+  for (const o of [{ items: [3340, 1054, 2003], gold: 0 }, { minute: 2.5 }, { gold: 20000 }, { gold: 300 }]) assert.equal(go(o), null);
+  // Per ogni campione, nel suo ruolo, c'e' una partenza che si puo' pagare.
+  for (const c of CHAMPIONS) for (const role of [...c.main, ...c.flex]) { const x = go({ id: c.id, role }); assert.ok(x && x.cost + 50 * x.potions <= 500, `${c.id} ${role}`); }
+});
+
 test("i minion si confrontano con chi gioca lo stesso campione", () => {
   const f = S.farm({ id: "Ahri", role: "mid", cs: 60, minute: 10 });
   assert.ok(f.usual > 70 && f.usual < 90 && f.gap === 60 - f.usual);

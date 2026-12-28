@@ -38,7 +38,8 @@
 
   function buy({ g, trip }) {
     if (!g.me || !trip?.goal) return "Hai già tutto, oppure non ho abbastanza partite di questo campione.";
-    const { goal } = trip;
+    const { goal, first } = trip;
+    if (first) return `Parti con ${first.name}${first.potions ? ` e ${SHOP.sips(first.potions)}` : ""}.${first.alt ? ` Va bene anche ${first.alt.name}.` : ""} Poi punta a ${goal.name}.`;
     if (trip.whole) return `Puoi finire ${goal.name}: ti costa ${num(goal.left)} e hai ${num(g.me.gold)}.${goal.why[0] ? ` Perché: ${goal.why[0]}.` : ""}`;
     const names = SHOP.names(trip.buy);
     return `Punta a ${goal.name}. ${names.length ? `Se torni adesso prendi ${join(names)}, poi mancano ${num(trip.left - trip.rest)}.` : `Mancano ${num(goal.left - g.me.gold)} di oro.`}`;
@@ -140,6 +141,7 @@
       ...(g.next ? { drago: left(g.next.dragon), barone: left(g.next.baron) } : {}),
       situazione: lead?.text || "", probabilita_vittoria: Math.round((chance || 0.5) * 100), vantaggio_oro_oggetti: gold || 0,
       jungler_nemico: jungler?.text ? `${jungler.name}: ${jungler.text}` : "non visto",
+      ...(trip?.first ? { oggetto_di_partenza: trip.first.name } : {}),
       prossimo_oggetto: trip?.goal ? { nome: trip.goal.name, mancano: Math.max(0, trip.goal.left - (g.me?.gold || 0)) } : null,
       ordine_abilita: setup?.max.join(" > ") || "", consigli_attuali: tips.slice(0, 3).map((t) => t.title), ...(focus ? { abitudine_da_correggere: focus } : {}),
     };

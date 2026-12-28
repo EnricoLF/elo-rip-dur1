@@ -60,7 +60,7 @@
    * lavorare, da js/habits.js.
    */
   function opening({ brief: b = null, style = null, setup = null, focus = "" }) {
-    const lines = [...(b ? b.lines.slice(0, 2) : []), style ? style.line : "", setup?.max.length ? `Abilità: ${setup.max.join(" > ")}` : "", focus ? `Oggi: ${focus[0].toLowerCase()}${focus.slice(1)}` : ""].filter(Boolean);
+    const lines = [...(b ? b.lines.slice(0, 2) : []), style ? style.line : "", setup?.max.length ? `Abilità: ${setup.max.join(" > ")}${setup.open?.length ? `, primi livelli ${setup.open.join(" ")}` : ""}` : "", focus ? `Oggi: ${focus[0].toLowerCase()}${focus.slice(1)}` : ""].filter(Boolean);
     return lines.length ? { title: style ? `Piano: ${style.title[0].toLowerCase()}${style.title.slice(1)}` : "Il piano", lines } : null;
   }
 

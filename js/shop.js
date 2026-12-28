@@ -234,6 +234,23 @@
   }
 
   const WARD = { id: 2055, name: "Lume di controllo", cost: 75 };
+  // L'oggetto da support non e' tra i numeri di builds.js: e' uguale per tutti.
+  const ATLAS = { id: 3865, name: "Atlante del mondo", cost: 400 };
+  const PETS = [0, [[1102, 34, 0], [1103, 33, 0], [1101, 33, 0]]];
+  const [POTION, FOUNTAIN, SIP] = [50, 120, new Set([2003, 2010, 2055])];
+  /*
+   * Con che cosa si parte, finche' si e' in base senza niente: l'oggetto di avvio e
+   * le pozioni che ci stanno. Con tanto oro (strumento di allenamento) non serve.
+   */
+  function first({ id, role, items = [], gold = 0, minute = 0, foes = [] }) {
+    if (minute * 60 >= FOUNTAIN || gold > 1000 || items.some((i) => !TRINKET.has(i) && !SIP.has(i))) return null;
+    // Chi in quel ruolo ha poche partite puo' avere solo la partenza; in giungla un cucciolo serve sempre.
+    const start = (B.builds[id]?.[role]?.s || (role === "jungle" ? PETS : table(id, role)?.s))?.[1];
+    const list = role === "support" ? [ATLAS] : start ? rank(start, threat(foes), [], { id, role, start: true }).map((r) => ({ id: r.id, name: item(r.id)[0], cost: cost(r.id), share: r.share })) : [];
+    const [best, alt] = list.filter((x) => x.cost <= gold);
+    if (!best) return null;
+    return { ...best, potions: Math.min(2, Math.floor((gold - best.cost) / POTION)), alt: alt?.share >= 0.2 ? alt : null };
+  }
   /*
    * Cosa comprare tornando in base adesso. Prima l'oggetto consigliato; quello che
    * avanza va sugli stivali, sull'oggetto dopo se il primo e' finito, e in fondo su
@@ -262,6 +279,7 @@
       ward: rest >= WARD.cost && !items.includes(WARD.id) ? WARD : null,
       // Quanto manca a finire l'oggetto, dopo questa spesa, al ritmo di sempre.
       minutes: cart.whole ? 0 : Math.max(0, (cart.left - rest) / rate), rate, quick,
+      first: first({ id, role, items, gold, minute, foes }),
     };
   }
 
@@ -313,7 +331,10 @@
   // I nomi di quello che si compra, con i doppioni contati: ["Daga x2", "Stivali"].
   const names = (ids) => [...new Set(ids)].map((id) => { const n = ids.filter((x) => x === id).length; return item(id)[0] + (n > 1 ? ` x${n}` : ""); });
 
-  const api = { names, next, basket, trip, path, threat, farm, income, recipe, item, cost, worth };
+  // "una pozione", "2 pozioni": quello che si aggiunge all'oggetto di partenza.
+  const sips = (n) => (n > 1 ? `${n} pozioni` : n ? "una pozione" : "");
+
+  const api = { names, sips, next, basket, trip, path, threat, farm, income, recipe, item, cost, worth };
   if (node) module.exports = api;
   else root.EloShop = api;
 })(this);

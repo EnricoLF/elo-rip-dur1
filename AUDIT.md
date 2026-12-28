@@ -22,7 +22,7 @@ L'obiettivo è portarla pronta alla prima prova in una **partita personalizzata*
 ## Come avviarla
 
 - L'app non ha dipendenze npm e non si compila. Serve Node.js 20 o più recente. Solo `bot/` e `coach/`, facoltativi, hanno le loro librerie.
-- `npm test`: test delle regole, senza browser. Dovrebbero essere 131.
+- `npm test`: test delle regole, senza browser. Dovrebbero essere 132.
 - `npm run live -- --no-open`: programma locale su `http://127.0.0.1:4321`. Senza client l'app funziona comunque; **Guarda una partita finta** mostra draft e partita.
 - `tests/fake-client.js` simula client e partita: con `serve` e `watch` di `companion/server.mjs` si prova tutto il percorso.
 - Aprire `index.html` da file deve bastare per tutto, tranne il collegamento al client.
@@ -133,9 +133,9 @@ Oggi, a fine partita, restano nel browser il risultato, i recall, i minion, le m
 
 Non riportarli come scoperte, ma dicci se sono più gravi di come li descriviamo.
 
-- Niente è mai stato provato con un client vero o in una partita vera: solo con client, partite e schermi finti.
+- Sul gioco vero c'è una sola prova: strumento di allenamento, un giocatore contro un bot, 1920×1080, Senza bordi. Riquadri e numeri del tabellone si vedevano al posto giusto. Tutto il resto (partita da dieci, import nel client, minimappa, clip, coach) è stato provato solo con client, partite e schermi finti.
 - Nel repository non ci sono test automatici del browser. Le prove con Chromium sono state fatte durante lo sviluppo e non sono incluse.
-- `Avvia.bat`, `Avvia-discord.bat` e `Avvia-coach.bat` non sono mai stati eseguiti su Windows in queste prove. Le finestre sopra il gioco sono state provate con Wine, su una finestra finta.
+- `Avvia-discord.bat` e `Avvia-coach.bat` non risultano mai provati su Windows. Con Schermo intero le finestre sopra il gioco sono state provate solo con Wine, su una finestra finta.
 - Il coach è stato provato con un Claude finto, il bot con un Discord finto.
 - L'API del client non è supportata ufficialmente da Riot e può cambiare.
 - La lettura della minimappa non è approvata da Riot.

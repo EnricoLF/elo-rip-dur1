@@ -268,6 +268,10 @@
     const head = [el("h3", { textContent: "Il tuo prossimo acquisto" }),
       el("div", { className: "facing" }, champIcon(p.id), foe ? champIcon(foe.id) : "", el("div", {}, el("b", { textContent: foe ? `${p.name} contro ${foe.name}` : p.name }), el("span", { textContent: upper(pace(g, p) || ROLE_NAME[p.role]) })))];
     if (!best) return el("div", { className: "mine" }, ...head, el("p", { textContent: "Inventario completo." }));
+    const f = trip.first;
+    if (f) return el("div", { className: "mine" }, ...head,
+      el("div", { className: "goal" }, SHOP.item(f.id) ? itemIcon(f.id) : "", el("div", {}, el("b", { textContent: `Parti con ${f.name}` }), el("span", { textContent: f.potions ? `E ${SHOP.sips(f.potions)}, con l'oro che avanza.` : "Costa quasi tutto l'oro che hai." }))),
+      el("p", { className: "fine", textContent: [f.alt && `Oppure ${f.alt.name}.`, `Poi ${best.name}.`].filter(Boolean).join(" ") }));
     const wait = Math.ceil((best.left - p.gold) / trip.rate);
     const money = trip.whole ? `Hai già l'oro: ti costa ${R.num(best.left)}.` : `Ti mancano ${R.num(best.left - p.gold)} di oro, circa ${wait === 1 ? "un minuto" : wait + " minuti"} a questo ritmo.`;
     // Tornando adesso: come spendere tutto l'oro che c'e'.
