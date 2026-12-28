@@ -12,3 +12,7 @@ coach/chiave.txt
 coach/node/
 coach/node.zip
 coach/node.part/
+# Statistiche: gli archivi di partite e la cartella di lavoro
+__pycache__/
+lavoro/
+*.jsonl.gz

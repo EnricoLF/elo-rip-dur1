@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { CHAMPIONS } = require("../js/champions.js");
 const S = require("../js/shop.js");
+const RULE = require("../js/choice.js");
 const B = require("../js/builds.js");
 
 const ROLES = ["top", "jungle", "mid", "adc", "support"];
@@ -58,9 +59,9 @@ test("si consiglia solo cio' che i forti comprano davvero contro quei nemici", (
     const r = S.next({ id: c.id, role, items: [], minute: 9, foes: f })?.next[0];
     if (!r) continue;
     assert.ok(r.why.length >= 1 && r.why.length <= 4 && r.versus <= 1 && r.usual <= 1);
-    // Di base, oppure situazionale con un motivo forte e scritto per primo.
+    // Di base, oppure situazionale con un motivo che nelle partite conta, scritto per primo.
     if (r.main) assert.ok(r.base >= 0.1, `${c.id} ${role} ${r.name} ${r.base}`);
-    else assert.ok(r.force >= 0.7 && /^situazionale: (?!qui)/.test(r.why[0]), `${c.id} ${role} ${r.name}: ${r.why}`);
+    else assert.ok(r.proof >= RULE.proof && /^situazionale: (?!qui)/.test(r.why[0]), `${c.id} ${role} ${r.name}: ${r.why}`);
     if (/come al solito/.test(r.shift)) assert.ok(Math.abs(r.versus - r.usual) < 0.05);
   }
   assert.equal(M.champs.length, new Set(M.champs).size);
@@ -208,13 +209,16 @@ test("l'obiettivo resta fermo dopo un acquisto, e se cambia dice perche'", () =>
   }
 });
 
-test("un situazionale si dice a parte, oppure passa davanti solo con un motivo forte", () => {
+test("un situazionale si dice a parte, oppure passa davanti solo con un motivo che conta", () => {
   const go = (id, role, f, items = [], minute = 15) => S.next({ id, role, items, minute, foes: f });
   const fed = (l, ids) => l.map((f) => ({ ...f, items: ids[f.id] || [3031], level: 14 }));
-  // Due corazzati veri: il primo oggetto taglia l'armatura, e dice quanta ne hanno.
+  // Due corazzati veri: tra i primi due c'e' chi taglia l'armatura, e dice quanta ne hanno.
   const tanks = fed(foes("Malphite", "Rammus", "Ahri", "Caitlyn", "Leona"), { Malphite: [3068, 3075, 3047], Rammus: [3075, 3110, 3047] });
   const r = go("Jinx", "adc", tanks, [3031, 3006, 3085], 26);
-  assert.match(r.next[0].why[0], /ha \d+ di armatura/);
+  assert.ok(r.next.some((x) => /ha \d+ di armatura/.test(x.why[0])), r.next.map((x) => x.why[0]).join());
+  // Tutti danni fisici, e in corsia Zed: la Clessidra passa davanti e dice perche'.
+  const zed = go("Ahri", "mid", foes("Darius", "LeeSin", "Zed", "Caitlyn", "Pyke"), [6655, 3020]).next[0];
+  assert.ok(!zed.main && zed.proof >= RULE.proof && /^situazionale: \d+% dei loro danni è fisico/.test(zed.why[0]), zed.why.join());
   // Contro chi non si cura e non ha scudi, niente antiferita ne' antiscudo in cima.
   for (const [id, role] of [["Jinx", "adc"], ["Zed", "mid"], ["Lux", "mid"]]) {
     const best = go(id, role, foes("Renekton", "Graves", "Zoe", "Ezreal", "Leona")).next[0];
@@ -222,6 +226,25 @@ test("un situazionale si dice a parte, oppure passa davanti solo con un motivo f
   }
   assert.equal(S.option({ name: "A", main: true, why: ["b"] }), "A");
   assert.equal(S.option({ name: "A", main: false, why: ["situazionale: b"] }), "A, situazionale: b");
+});
+
+test("le soglie dei situazionali vengono dalle partite, e sono coerenti", () => {
+  assert.deepEqual(Object.keys(RULE.worth), require("../js/counter.js").KINDS);
+  assert.ok(Object.values(RULE.worth).every((v) => v >= 0) && RULE.scale > 0 && RULE.proof > 0);
+  const [edge, share, each, , , , win] = RULE.meta.test;
+  // La conferma e' sulla stessa soglia che si usa, e li' i situazionali non fanno perdere.
+  assert.equal(edge, RULE.edge);
+  assert.ok(share < 15 && each >= 0 && win >= 0);
+  // Quante volte l'app ne mette uno davanti: poche, ma non mai.
+  let first = 0, all = 0;
+  CHAMPIONS.forEach((c, n) => {
+    for (const role of c.main) for (let k = 0; k < 6; k++) {
+      const pick = (r, i) => { const l = CHAMPIONS.filter((x) => x.main.includes(r) && x.id !== c.id); return l[(n * 7 + k * 13 + i * 29) % l.length].id; };
+      const r = S.next({ id: c.id, role, items: [], minute: 9, foes: foes(...["top", "jungle", "mid", "adc", "support"].map(pick)) })?.next[0];
+      if (r) { all++; first += !r.main; }
+    }
+  });
+  assert.ok(first / all > 0.005 && first / all < 0.15, `${first} su ${all}`);
 });
 
 test("i minion si confrontano con chi gioca lo stesso campione", () => {

@@ -69,7 +69,7 @@ L'etichetta accanto al titolo dice a che punto è il collegamento: **Non collega
 
 ### Sopra il gioco
 
-Il bottone **Mostra sopra il gioco** apre sette riquadri: i due consigli più importanti, cosa comprare, il jungler nemico, il piano della partita (fino a 1:40), il vantaggio in oro con il grafico, chi avete davanti e la risposta del coach. All'inizio si vedono mentre tieni premuto Tab, tranne la risposta del coach che resta finché serve. Sul tabellone c'è l'oro speso in oggetti: quello di ogni giocatore, la differenza con l'avversario dello stesso ruolo e il totale delle squadre in alto. La scelta resta salvata: dalla partita dopo parte da solo.
+Il bottone **Mostra sopra il gioco** apre otto riquadri, su due colonne: a sinistra la risposta del coach, i due consigli più importanti, cosa comprare con il perché, il piano della partita (fino a 1:40); a destra il jungler nemico, il vantaggio in oro con il grafico, chi avete davanti e cosa comprano gli altri. All'inizio si vedono mentre tieni premuto Tab, tranne la risposta del coach che resta finché serve. Sul tabellone c'è l'oro speso in oggetti: quello di ogni giocatore, la differenza con l'avversario dello stesso ruolo e il totale delle squadre in alto. La scelta resta salvata: dalla partita dopo parte da solo.
 
 - **Ctrl+Maiusc+H** in partita sblocca i riquadri: si trascinano, si allargano dall'angolo, e il bottone in alto sceglie Spento, Con Tab o Sempre. Lo stesso si fa dalla pagina, in **Riquadri, avvisi, voce e clip**.
 - Seguono la finestra del gioco su qualsiasi schermo.
@@ -101,7 +101,7 @@ In partita un **tocco su Canc** dice a voce la mossa di adesso. **Tenendolo prem
 
 ### Le clip
 
-Spente all'inizio. Accese da **Riquadri, avvisi, voce e clip**, salvano da sole penta, quadruple, obiettivi rubati e uccisioni in solitaria: da cinque secondi prima della prima uccisione a due dopo l'ultima, con l'audio del gioco se nella finestra di condivisione lo lasci passare, e mai il microfono. Usano lo stesso schermo condiviso della minimappa, quindi vanno accese prima di premere **Guarda la minimappa**. Restano le ultime trenta, solo in questo browser: **Scarica** quelle da tenere.
+Spente all'inizio. Accese da **Riquadri, avvisi, voce e clip**, salvano da sole penta, quadruple, obiettivi rubati e uccisioni in solitaria: da cinque secondi prima della prima uccisione a due dopo l'ultima, con l'audio del gioco se nella finestra di condivisione lo lasci passare, e mai il microfono. Usano lo stesso schermo condiviso della minimappa, quindi vanno accese prima di **Condividi tutto lo schermo**: con **Guarda la minimappa**, che non condivide niente, le clip non partono. Restano le ultime trenta, solo in questo browser: **Scarica** quelle da tenere.
 
 ### Quando tornare in base
 
@@ -162,26 +162,32 @@ I consigli in partita usano solo ciò che i giocatori vedono già (tabellone, an
 
 ### Leggere la minimappa
 
-Spenta all'inizio di ogni sessione. Nel riquadro **Il loro jungler** si preme **Guarda la minimappa** e si sceglie lo schermo dove si gioca. Da lì l'app segue le icone dei cinque nemici, e segnala:
+Spenta all'inizio di ogni sessione. Nel riquadro **Il loro jungler** si preme **Guarda la minimappa**: il programma aperto da `Avvia.bat` legge solo quel quadrato della finestra del gioco, e solo mentre il gioco è davanti. Niente schermo condiviso, quindi niente bordo di Windows attorno. Da lì l'app segue le icone dei cinque nemici, e segnala:
 
 - **Il loro jungler**: appena compare dice dove, "Lee Sin, fossa del drago", e gli mette un anello viola attorno. Poi tace finché resta visibile, anche se cambia zona, e lo ridice solo dopo 30 secondi in cui non si è visto da nessuna parte.
 - **Pericolo in corsia**: un nemico che non è il tuo avversario arriva vicino alla tua corsia. Anello rosso, cornice della minimappa che pulsa e un lampo ai bordi dello schermo. Si può aggiungere un suono, che per lo stesso nemico non torna prima di 30 secondi.
 - **Nemici in giro**: un nemico di corsia si vede lontano dalla sua, nei primi quindici minuti. Anello arancione.
+- **Ultimo avvistamento**: chi sparisce resta sulla minimappa, in grigio, nel punto in cui si è visto l'ultima volta, con i secondi passati. Con il bordo azzurro è nella sua base: si sa perché è appena rinato, o perché sul tabellone ha un oggetto nuovo. Il recall in corso non si riconosce. La stessa lista, con tutti e cinque, è nella pagina.
 - **Dove può essere il jungler**, spenta all'inizio: quando sparisce, colora la minimappa dove è più probabile che sia, da 50% a 400% di intensità.
 
 Ogni avviso si spegne da solo nelle impostazioni. Segnalano quello che si vede già sullo schermo, senza dire cosa fare. Gli anelli si vedono con **Mostra sopra il gioco** acceso.
 
 - Servono Chrome o Edge su PC, l'app aperta da `Avvia.bat` e il gioco su **Senza bordi**.
+- **Condividi tutto lo schermo** è l'altra strada, dal browser: serve per le clip, o se la prima non funziona. Lì Windows può disegnare un bordo attorno allo schermo, e la pagina non può toglierlo.
 - La minimappa si trova da sola, se sta in basso a destra. Se l'hai spostata, o se non ci riesce, **Indica dov'è la minimappa** la fa segnare a mano.
 - **Cerca** cambia il campione da seguire. Per provarla basta anche un solo bot, in personalizzata o nello strumento di allenamento.
 - Se lo stesso campione è in tutte e due le squadre, conta solo l'icona con l'anello chiaramente rosso. Nel dubbio l'app tace.
-- Finché lo schermo è condiviso, in basso a destra nella pagina c'è **Smetti di guardare**, anche a partita finita. Dopo cinque minuti senza partita smette da sola.
-- Le immagini restano nel browser: non si salvano e non si mandano a nessuno. **Salva quello che vede** scarica l'ultimo ritaglio solo se lo si preme.
+- Finché l'app guarda, in basso a destra nella pagina c'è **Smetti di guardare**, anche a partita finita. Dopo cinque minuti senza partita smette da sola.
+- Le immagini restano su questo PC, tra il programma e la pagina: non si salvano e non si mandano a nessuno. **Salva quello che vede** scarica l'ultimo ritaglio solo se lo si preme.
 - Quello che è nella nebbia non c'è sullo schermo, quindi non si vede nemmeno qui.
 
-**Il rischio.** Riot non ha approvato questa funzione. Tra i vantaggi scorretti cita le informazioni nascoste di proposito e le conclusioni tratte al posto di chi gioca; sulla minimappa letta dallo schermo non abbiamo trovato una regola esplicita. C'è però chi, pubblicando un [modello simile](https://huggingface.co/boboyes/leagueoflegends-minimap-detection), avverte che usarlo in partita viola i termini di Riot e porta al ban permanente. L'app non fa nulla per nascondersi. La scelta è di chi gioca: meglio chiedere prima a Riot dal suo [portale](https://developer.riotgames.com) e provarla in una partita personalizzata.
+**Il rischio.** Riot non ha approvato questa funzione, e nessuno può garantire che l'account non corra pericoli.
 
-La mappa di calore è la parte più delicata: è una stima di dove sta qualcuno che non si vede. Per questo parte spenta.
+- **Cosa vieta Riot.** Tra le [app non ammesse](https://support-leagueoflegends.riotgames.com/hc/en-us/articles/225266848-Third-Party-Applications) ci sono quelle che mostrano informazioni nascoste dal gioco o che prevedono dove sono i nemici, con pene fino alla sospensione permanente. Leggere quello che è già sulla minimappa non è nominato. **La mappa di calore invece è una previsione della posizione**: è la parte che più assomiglia a quello che è vietato, e per questo parte spenta. Consigliamo di lasciarla così.
+- **Cosa può vedere Vanguard.** Riot scrive che [non c'è una lista di app ammesse](https://www.riotgames.com/en/DevRel/vanguard-faq) e non pubblica l'elenco dei controlli. Il programma che legge la minimappa è una finestra di Windows aperta sullo stesso PC, e l'app non fa niente per nascondersi: va dato per scontato che si possa vedere. Leggere senza condividere lo schermo toglie il bordo, non il rischio.
+- **Cosa dicono altri.** Chi ha pubblicato un [modello simile](https://huggingface.co/boboyes/leagueoflegends-minimap-detection) avverte che usarlo in partita viola i termini di Riot e porta al ban permanente.
+
+La scelta è di chi gioca: meglio chiedere prima a Riot dal suo [portale](https://developer.riotgames.com) e provarla in una partita personalizzata, dove però Vanguard è attivo lo stesso.
 
 **Quanto ci prende.** Provata solo su [minimappe ricostruite](https://huggingface.co/datasets/boboyes/leagueoflegends-minimap), mai su una partita vera. Su 97 immagini mai usate per regolarla trova in un solo sguardo il 73% dei nemici (il 79% se nessuno li copre), sempre nel posto giusto, e segnala per sbaglio 3 campioni assenti su 776. Guarda quattro volte al secondo, e un riconoscimento incerto deve ripetersi. Con uno schermo finto, dall'icona alla voce passano 0,1-0,7 secondi. Anelli, lampo rosso e calore finiscono anche nello schermo condiviso, ma non lo confondono: su 120 facce disegnate da noi ne riconosce 119 con tutto acceso, e 114 con il calore al massimo. Con i colori per daltonici riconosce meno, perché usa anche l'anello rosso dei nemici.
 
@@ -198,6 +204,8 @@ Ogni modello è stato costruito sulle partite più vecchie e provato su quelle s
 | Valore degli obiettivi (`js/board.js`) | Quanto va meglio del previsto chi lo prende, nelle partite ancora aperte | Drago 9 punti, Barone 18, inibitore 23. Comprende anche lo scontro appena vinto, quindi è gonfiato: serve solo a ordinare i consigli e non si mostra |
 | Oggetti, minion, jungler (`js/builds.js`, `js/shop.js`) | Ogni acquisto è confrontato con le probabilità che la squadra aveva già in quel minuto, a parità di campione, ruolo e momento, e corretto per il tipo di squadra nemica. 35 milioni di acquisti in 223.523 partite | Da soli, senza guardare il matchup: chi compra il consigliato va meglio di 0,5 punti (±0,08) |
 | Oggetti nel matchup (`js/matchups.js`) | Per ogni oggetto, quanto lo si compra in più o in meno e quanto rende contro quell'avversario di corsia e contro ognuno degli altri quattro. Con poche partite l'effetto è tirato verso zero | Nel 20% di partite più recenti, a parità di campione e di avversario: 0,76 punti (±0,08). Su una finestra precedente il miglioramento era più piccolo, da 0,39 a 0,51 |
+| Oggetti di partenza (`js/starts.js`) | Chi è avanti al 15' e chi vince, con lo stesso campione contro lo stesso avversario, partendo con l'uno o con l'altro. 212.014 partite | Chi parte con il consigliato è avanti al 15' 2,0 volte in più su 100 (±0,3); con quello più scelto 0,6. Sulla vittoria l'effetto non si distingue da zero (+0,2 ±0,3) |
+| Oggetti situazionali (`js/choice.js`) | Quanto deve rendere in più un oggetto poco comprato per passare davanti a quello di base, e quanto vale ogni motivo che l'app sa dire (danni tutti fisici, un assassino, tanta armatura...). 6 milioni di acquisti per scegliere, 1,5 milioni più recenti per la conferma | Passa davanti nel 5% degli acquisti, e lì fa vincere 1,2 partite in più su 100 (±0,5) ed essere avanti in corsia 0,9 (±0,7). In tutto, contro comprare sempre il più comune: +0,28 (±0,06), di cui +0,22 già con i soli oggetti di base |
 | Rune, incantesimi e abilità (`js/runes.js`) | Le pagine più usate per campione e ruolo, con quanto si vince. 223.523 partite | Sono conteggi: chi sceglie una pagina rara può essere semplicemente più esperto |
 | Dove va il jungler (`js/prowl.js`) | Da dove si è visto a dove si trova un minuto dopo, per lato della mappa e fase | Su partite mai viste indovina il terzo di mappa nel 49,7% dei casi. Dire "è ancora lì vicino" arriva al 47,8%: il guadagno è piccolo |
 | Stile di un giocatore (`js/style.js`) | Media e scarto per ruolo di combattimenti, minion, visione, obiettivi, danni e morti. 11.685 partite | Un confronto con la media, non un voto |
@@ -207,29 +215,27 @@ Cosa aspettarsi davvero:
 
 - **La draft decide poco.** Tra giocatori dello stesso livello quasi tutte le partite partono tra il 44% e il 55%. Chi promette di più da una draft sta esagerando.
 - **Un oggetto giusto vale meno di un punto**, a parità di partita: le percentuali grezze che si vedono in giro sono gonfiate, perché chi è già avanti compra prima. Contano di più il tipo di danni che avete contro e non restare indietro con l'oro.
+- **I situazionali servono poche volte.** Allargando la soglia fino al 12% degli acquisti il guadagno totale quasi non cresce, perché quelli in più rendono circa zero; stringendola al 2% se ne perdono due terzi. Quasi mai sono il primo oggetto (meno dell'1%), più spesso il terzo o il quarto (6-8%).
+- **Alcuni motivi famosi, in media, non pagano.** Un oggetto intero con la Ferita grave contro chi si cura, o uno contro gli scudi, non fa vincere più degli altri; la Clessidra "per la stasi" nemmeno. L'app li dice, ma non bastano a far passare davanti un oggetto.
 - I numeri vengono da giocatori forti in coda singola e da patch un po' più vecchie di quella attuale. Nelle prove invecchiano piano, ma un campione appena cambiato può essere fuori posto.
 
-Per rifarli da zero servono Python con numpy e msgspec, Node.js e i 16,5 GB dell'archivio:
+### Rifare i numeri con partite nuove
+
+Quando si scaricano altre partite, o esce una patch, si rifà tutto con un comando. Servono Python con numpy e msgspec, Node.js e almeno un archivio di partite (quello qui sopra è di 16,5 GB):
 
 ```
-zcat matches.jsonl.gz | python3 -I tools/stats/archive.py TAB 3
-python3 -I tools/stats/tables.py TAB
-node tools/stats/train.mjs TAB/partite.csv --z TAB/z.csv --out js/stats.js --dove "in Nord America, livello alto"
-python3 -I tools/stats/tables.py TAB --z TAB/z.csv
-zcat matches.jsonl.gz | python3 -I tools/stats/story.py STORIA 3 item.json
-node tools/stats/profile.mjs > profili.json
-python3 -I tools/stats/builds.py STORIA item.json profili.json
-python3 -I tools/stats/matchups.py STORIA item.json profili.json
-npm run sync
-zcat matches.jsonl.gz | python3 -I tools/stats/lanes.py CORSIE 3
-python3 -I tools/stats/recall.py CORSIE
-zcat matches.jsonl.gz | python3 -I tools/stats/setup.py PREPARA 3
-python3 -I tools/stats/pages.py PREPARA/setup.pkl runesReforged.json summoner.json champion.json
-node tools/sync-runes.mjs
-zcat matches.jsonl.gz | head -n 12000 | python3 -I tools/stats/style.py js/style.js
+npm run statistiche -- matches.jsonl.gz
 ```
 
-I file `item.json`, `runesReforged.json`, `summoner.json` e `champion.json` sono quelli italiani di [Data Dragon](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/it_IT/item.json).
+- **Archivi nuovi insieme ai vecchi**: `npm run statistiche -- vecchio.jsonl.gz nuovo.jsonl.gz`. Le partite doppie si contano una volta.
+- **Solo certe patch**: `--da 16.10` parte da quella, `--a 16.17` si ferma lì. Serve quando una patch cambia molto; con meno partite però i consigli per i campioni rari diventano più incerti.
+- **Cosa rifà**: stima della draft, probabilità in partita, oggetti, matchup, oggetti di partenza, quando conviene un situazionale, rischio per la torre, rune, giri del jungler, stile di gioco. Prima scarica da Data Dragon oggetti, rune e campioni della patch in corso.
+- **Se si ferma**, lo stesso comando riparte dal passo in cui era. `--solo choice` rifà quel passo e quelli dopo.
+- **Alla fine** partono i test. Ogni passo scrive quanto va bene sul 20% di partite più recenti, che non ha usato per imparare: se un numero peggiora, i file vecchi sono in git.
+
+A mano restano poche soglie, scelte da noi: quelle dell'ondata e del recall in `js/recall.js` (tranne la torre), cosa conta come oggetto di base, e i voti dei campioni in `js/traits.js`.
+
+I singoli passi sono in `tools/stats/tutto.mjs`, e ogni programma spiega in cima cosa fa.
 
 ## Metterlo online
 
@@ -245,14 +251,15 @@ I file `item.json`, `runesReforged.json`, `summoner.json` e `champion.json` sono
 | `js/comp.js` | Lettura di una composizione: piano, sinergie, danni |
 | `js/odds.js`, `js/advisor.js` | Stima di vittoria; scelte e ban consigliati |
 | `js/shop.js` | Oggetti, spesa con l'oro che si ha, ritmo dei minion |
+| `js/counter.js`, `js/knowledge.js`, `js/scout-notes.js` | Cosa sanno fare campioni e oggetti, e perché un oggetto serve contro di loro. `knowledge.js` è generato da `node tools/sync-knowledge.mjs`, le note sono a mano |
 | `js/recall.js` | Quando tornare in base e cosa fare prima con l'ondata |
 | `js/coach.js` | Lettura di una partita in corso, jungler avvistato e consigli |
-| `js/stats.js`, `js/board.js`, `js/damage.js`, `js/builds.js`, `js/matchups.js` | I numeri, generati da `tools/stats/` |
+| `js/stats.js`, `js/board.js`, `js/damage.js`, `js/builds.js`, `js/matchups.js`, `js/starts.js`, `js/choice.js` | I numeri, generati da `tools/stats/` |
 | `js/app.js` | Interfaccia e animazioni |
 | `js/serious.js` | La draft della modalità seria |
 | `js/plan.js`, `js/live.js` | Sezioni "Come giocarla" e "Dal vivo" |
 | `js/eye.js`, `js/eye-worker.js`, `js/sight.js` | Lettura della minimappa: riconoscimento, lavoro in disparte, pannello |
-| `js/alarm.js`, `js/heat.js`, `js/prowl.js` | Pericoli e nemici in giro; dove può essere il jungler, con i suoi numeri |
+| `js/alarm.js`, `js/trace.js`, `js/heat.js`, `js/prowl.js` | Pericoli e nemici in giro; ultimo avvistamento di ognuno; dove può essere il jungler, con i suoi numeri |
 | `js/overlay.js`, `js/panels.js`, `js/align.js` | Cosa scrivere sopra il gioco e sul tabellone; riquadri e avvisi; come allineare i numeri |
 | `js/setup.js`, `js/intel.js`, `js/prep.js`, `js/runes.js` | Rune e oggetti da importare, chi si ha davanti, il pannello prima della partita |
 | `js/scout.js`, `js/people.js`, `js/style.js` | I dieci in campo e la ricerca di un giocatore |

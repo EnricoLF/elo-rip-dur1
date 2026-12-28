@@ -89,29 +89,31 @@
   const names = (l, n = 2) => list(l.slice(0, n).map((f) => f.name));
   const many = (l) => l.length > 1;
 
+  // I tipi di motivo: quanto vale ognuno lo misura tools/stats/choice.py sulle partite.
+  const KINDS = ["wounds", "shields", "armor", "resist", "soft", "giant", "phys", "magic", "attacks", "crit", "stasis", "cleanse", "veil", "tenacity", "wall", "burst", "pure"];
+
   /*
-   * I motivi per cui un oggetto serve contro di loro: [{ force, text }], dal piu' forte.
-   * force: 1 vuol dire che da solo basta a prendere un oggetto fuori dai soliti. Negativo
-   * se contro di loro rende meno. live: dipende da quello che hanno addosso adesso, che le
-   * medie delle partite passate non sanno.
+   * I motivi per cui un oggetto serve contro di loro: [{ kind, force, text }], dal piu'
+   * forte. force: quanto pesa quella caratteristica in questa partita, da 0,25 a 2; negativo
+   * se contro di loro rende meno. Quanti punti vale lo dice js/choice.js.
    */
   function reasons(id, view) {
     const it = K.items[id];
     if (!it || !view.team.length) return [];
     const { team, trust } = view;
     const out = [];
-    const add = (force, text, live = false) => { if (Math.abs(force) >= 0.25) out.push({ force: Math.min(2, force), text, live }); };
+    const add = (kind, force, text) => { if (Math.abs(force) >= 0.25) out.push({ kind, force: Math.min(2, force), text }); };
     const does = (k) => !!it.f?.includes(k);
 
     if (does("wounds")) {
       const cure = (f) => f.kit.heals / 3 + (f.now.steal >= 10 ? 0.35 : 0);
       const who = by(team, cure, 0.6);
       const sum = team.reduce((n, f) => n + cure(f) * Math.min(1.4, f.fed), 0);
-      if (who.length) add((sum - 0.55) * 0.9, `${names(who)} si cura${many(who) ? "no" : ""} molto, e la Ferita grave riduce le cure del 40%`);
+      if (who.length) add("wounds", (sum - 0.55) * 0.9, `${names(who)} si cura${many(who) ? "no" : ""} molto, e la Ferita grave riduce le cure del 40%`);
     }
     if (does("fang")) {
       const who = by(team, (f) => f.kit.shields, 2);
-      if (who.length) add((team.reduce((n, f) => n + f.kit.shields / 3, 0) - 0.6) * 0.9, `riduce gli scudi ${list(who.slice(0, 2).map((f) => of(f.name)))}`);
+      if (who.length) add("shields", (team.reduce((n, f) => n + f.kit.shields / 3, 0) - 0.6) * 0.9, `riduce gli scudi ${list(who.slice(0, 2).map((f) => of(f.name)))}`);
     }
     // Quanto si passa dalle difese che hanno addosso adesso, non da quelle sulla carta:
     // i due piu' corazzati, rispetto a una squadra normale.
@@ -119,28 +121,28 @@
       const more = (v) => (100 + v) / (100 + v * (1 - pen / 100));
       const front = by(team, (f) => f.now[stat], 0).slice(0, 2);
       const who = front.filter((f) => f.now[stat] >= usual * 1.25);
-      if (pen && who.length) add((more(front.reduce((n, f) => n + f.now[stat], 0) / front.length) - more(usual)) * 9 * trust, list(who.map((f) => `${f.name} ha ${num(f.now[stat])} di ${word}`)), true);
+      if (pen && who.length) add(stat === "ar" ? "armor" : "resist", (more(front.reduce((n, f) => n + f.now[stat], 0) / front.length) - more(usual)) * 9 * trust, list(who.map((f) => `${f.name} ha ${num(f.now[stat])} di ${word}`)));
       const soft = by(team, (f) => -f.now[stat], -(stat === "ar" ? 70 : 50)).filter((f) => f.role !== "support");
-      if (flat >= 10 && view.later && soft.length >= 3) add(0.3 * trust, `${names(soft)} hanno poca ${word}`);
+      if (flat >= 10 && view.later && soft.length >= 3) add("soft", 0.3 * trust, `${names(soft)} hanno poca ${word}`);
     }
     if (does("giant")) {
       const who = by(team, (f) => f.now.hp, 3000);
-      if (who.length) add(0.3 * who.length, `${list(who.slice(0, 2).map((f) => `${f.name} ha ${num(f.now.hp)} di vita`))}`, true);
+      if (who.length) add("giant", 0.3 * who.length, list(who.slice(0, 2).map((f) => `${f.name} ha ${num(f.now.hp)} di vita`)));
     }
 
     // Da che parte arrivano i danni, pesati per chi e' avanti.
     const phys = team.reduce((n, f) => n + f.hit * f.phys, 0);
-    if (it.ar >= 25 && phys >= 0.6) add((phys - 0.52) * 3 * trust, `${pct(phys)} dei loro danni è fisico`);
-    if (it.mr >= 20 && phys <= 0.45) add((0.52 - phys) * 3.4 * trust, `${pct(1 - phys)} dei loro danni è magico`);
+    if (it.ar >= 25 && phys >= 0.6) add("phys", (phys - 0.52) * 3 * trust, `${pct(phys)} dei loro danni è fisico`);
+    if (it.mr >= 20 && phys <= 0.45) add("magic", (0.52 - phys) * 3.4 * trust, `${pct(1 - phys)} dei loro danni è magico`);
     const swing = team.reduce((n, f) => n + f.hit * f.phys * (f.kit.attacks / 3), 0);
     if (does("noattack") || does("thorns")) {
       const who = by(team, (f) => (f.kit.attacks >= 2 ? f.hit : 0), 0.12);
-      if (who.length) add((swing - 0.24) * 4.5 * trust, `${names(who, 3)} fa${many(who) ? "nno" : ""} danni con gli attacchi base`);
+      if (who.length) add("attacks", (swing - 0.24) * 4.5 * trust, `${names(who, 3)} fa${many(who) ? "nno" : ""} danni con gli attacchi base`);
     }
     if (does("nocrit")) {
       const who = by(team, (f) => f.now.crit, 25);
       const crit = who.reduce((n, f) => n + f.hit * (f.now.crit / 100), 0);
-      if (who.length) add(crit * 4, `${names(who)} colpisc${many(who) ? "ono" : "e"} con i critici`, true);
+      if (who.length) add("crit", crit * 4, `${names(who)} colpisc${many(who) ? "ono" : "e"} con i critici`);
     }
 
     // Una sola abilita' che decide lo scontro.
@@ -148,34 +150,34 @@
     if (does("stasis")) {
       const who = by(team, (f) => (N.STASIS[f.id] ? f.fed : 0), 0.1);
       const dive = by(team, (f) => (/[DS]/.test(f.tags) && f.phys >= 0.6 ? f.hit : 0), 0.18);
-      if (who.length && view.later) add(0.55 * who[0].fed + 0.2 * (who.length - 1), `con la stasi non subisci ${list(who.slice(0, 2).map((f) => spell(f, N.STASIS[f.id])))}`);
-      else if (dive.length) add(0.35 * Math.min(1.5, dive[0].fed), `${names(dive)} ti salta${many(dive) ? "no" : ""} addosso`);
+      if (who.length && view.later) add("stasis", 0.55 * who[0].fed + 0.2 * (who.length - 1), `con la stasi non subisci ${list(who.slice(0, 2).map((f) => spell(f, N.STASIS[f.id])))}`);
+      else if (dive.length) add("stasis", 0.35 * Math.min(1.5, dive[0].fed), `${names(dive)} ti salta${many(dive) ? "no" : ""} addosso`);
     }
     if (does("cleanse")) {
       const who = by(team, (f) => (N.CLEANSE[f.id] ? (K.champs[f.id].kit[N.CLEANSE[f.id]][2].includes("x") ? 2 : 1) : 0), 1);
       const force = who.reduce((n, f) => n + (K.champs[f.id].kit[N.CLEANSE[f.id]][2].includes("x") ? 0.9 : 0.35), 0);
-      if (who.length && view.later) add(force, `ti libera dalla ${list(who.slice(0, 2).map((f) => spell(f, N.CLEANSE[f.id]).slice(3)))}`);
+      if (who.length && view.later) add("cleanse", force, `ti libera dalla ${list(who.slice(0, 2).map((f) => spell(f, N.CLEANSE[f.id]).slice(3)))}`);
     }
     if (does("veil")) {
       const hook = team.filter((f) => f.tags.includes("H")).map((f) => [f, K.champs[f.id].kit.findIndex(([, aim, d], i) => i > 0 && d.includes("c") && aim !== "a")]).filter(([, i]) => i > 0);
-      if (hook.length) add(0.3 * hook.length + 0.15, `blocca ${list(hook.slice(0, 2).map(([f, i]) => spell(f, i)))}`);
+      if (hook.length) add("veil", 0.3 * hook.length + 0.15, `blocca ${list(hook.slice(0, 2).map(([f, i]) => spell(f, i)))}`);
     }
     if (it.ten) {
       const stops = team.reduce((n, f) => n + f.kit.blocks.length, 0);
-      if (stops >= 7) add((stops - 5) * 0.14, `hanno ${stops} abilità che bloccano`);
+      if (stops >= 7) add("tenacity", (stops - 5) * 0.14, `hanno ${stops} abilità che bloccano`);
     }
     if (does("magicwall") && phys <= 0.6) {
       const who = by(team, (f) => (f.phys <= 0.35 ? f.hit * f.fed : 0), 0.25);
-      if (who.length) add(0.4 * who[0].fed, `${who[0].name} fa tanti danni magici`);
+      if (who.length) add("wall", 0.4 * who[0].fed, `${who[0].name} fa tanti danni magici`);
     }
     if (does("life") || does("bleed") || does("rebirth")) {
       const who = by(team, (f) => (f.tags.includes("S") ? f.hit * f.fed : 0), 0.24);
-      if (who.length) add(0.35 * who[0].fed, `${names(who)} ti elimina${many(who) ? "no" : ""} in un attimo`);
+      if (who.length) add("burst", 0.35 * who[0].fed, `${names(who)} ti elimina${many(who) ? "no" : ""} in un attimo`);
     }
     // Tanta vita e poche difese: chi fa danni in base alla vita, o danni veri, ringrazia.
     if (it.hp >= 600 && !it.ar && !it.mr) {
       const who = by(team, (f) => (f.kit.life.length + f.kit.pure.length >= 2 && f.role !== "support" ? f.hit : 0), 0.15);
-      if (who.length) add(-0.35 * who.length, `${names(who)} fa${many(who) ? "nno" : ""} danni in base alla vita o danni veri`);
+      if (who.length) add("pure", -0.35 * who.length, `${names(who)} fa${many(who) ? "nno" : ""} danni in base alla vita o danni veri`);
     }
     return out.sort((a, b) => b.force - a.force);
   }
@@ -203,7 +205,7 @@
     return out;
   }
 
-  const api = { stats, kit, portrait, scan, reasons, sheet };
+  const api = { KINDS, stats, kit, portrait, scan, reasons, sheet };
   if (node) module.exports = api;
   else root.EloCounter = api;
 })(this);

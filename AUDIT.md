@@ -22,7 +22,7 @@ L'obiettivo è portarla pronta alla prima prova in una **partita personalizzata*
 ## Come avviarla
 
 - L'app non ha dipendenze npm e non si compila. Serve Node.js 20 o più recente. Solo `bot/` e `coach/`, facoltativi, hanno le loro librerie.
-- `npm test`: test delle regole, senza browser. Dovrebbero essere 132.
+- `npm test`: test delle regole, senza browser. Dovrebbero essere 149.
 - `npm run live -- --no-open`: programma locale su `http://127.0.0.1:4321`. Senza client l'app funziona comunque; **Guarda una partita finta** mostra draft e partita.
 - `tests/fake-client.js` simula client e partita: con `serve` e `watch` di `companion/server.mjs` si prova tutto il percorso.
 - Aprire `index.html` da file deve bastare per tutto, tranne il collegamento al client.
@@ -35,9 +35,9 @@ Sito statico in italiano, JavaScript senza librerie, più un piccolo programma l
 2. **Sul serio.** Legge la draft dal client mentre avviene (ban, scelte dichiarate e confermate, turno) e consiglia ban e scelte con la variazione stimata della probabilità di vittoria e i motivi. Si può compilare a mano. Tiene conto dei campioni che ognuno sa giocare e deduce i ruoli dei nemici.
 3. **Come giocarla**, in entrambe: come si vince, scontri, sinergie, fasi, compiti, oggetti, punti deboli, corsie, stima di vittoria scomposta.
 4. **In partita**, in entrambe: probabilità di vittoria dalla situazione, valore degli obiettivi, consigli, il proprio prossimo acquisto con l'oro mancante e il motivo contro quell'avversario di corsia, acquisti degli altri, minion rispetto al solito, jungler nemico, lettura a voce, esito registrato a fine partita. Durante la partita il pannello sta in cima alla pagina e deve bastare un alt-tab per leggerlo. L'etichetta `#linkChip` dice lo stato del collegamento.
-5. **Lettura della minimappa** (spenta all'inizio). Il giocatore condivide lo schermo dal browser; un worker trova la minimappa e riconosce le icone dei cinque nemici. Dice a voce dove si vede il jungler, segnala chi arriva vicino alla corsia e chi gira lontano dalla sua. A parte, e spenta all'inizio, una mappa di calore stima dove può essere il jungler quando sparisce.
+5. **Lettura della minimappa** (spenta all'inizio). Il programma per Windows legge solo la zona della minimappa nella finestra del gioco, oppure il giocatore condivide lo schermo dal browser; un worker trova la minimappa e riconosce le icone dei cinque nemici. Dice a voce dove si vede il jungler, segnala chi arriva vicino alla corsia e chi gira lontano dalla sua. A parte, e spenta all'inizio, una mappa di calore stima dove può essere il jungler quando sparisce.
 6. **Prima della partita**: rune, incantesimi, abilità e oggetti da scrivere nel client con un bottone; il matchup; il confronto tra squadre; grado e ultime partite di chi è in campo, senza nomi. Ricerca di un giocatore.
-7. **Sopra il gioco** (solo Windows): sette riquadri spostabili, numeri sul tabellone, anelli e cornice sulla minimappa, lampo rosso ai bordi.
+7. **Sopra il gioco** (solo Windows): otto riquadri spostabili, numeri sul tabellone, anelli e cornice sulla minimappa, ultimo avvistamento di ogni nemico con i secondi, lampo rosso ai bordi.
 8. **Coach a richiesta**: un tasto per la mossa di adesso o per una domanda a voce. Risponde con regole locali, oppure con Claude se si avvia il programma a parte con la propria chiave.
 9. **Dopo la partita**: grafico dell'oro, momenti decisivi, cose che si ripetono nelle ultime dieci, clip delle giocate migliori (spente all'inizio).
 
@@ -52,15 +52,15 @@ Sito statico in italiano, JavaScript senza librerie, più un piccolo programma l
 | Composizione, sinergie, danni | `js/comp.js`, `js/traits.js`, `js/damage.js` |
 | Stima della draft, scelte e ban | `js/odds.js`, `js/advisor.js`, `js/stats.js` |
 | Partita in corso | `js/coach.js`, `js/board.js` |
-| Oggetti e minion | `js/shop.js`, `js/builds.js`, `js/matchups.js` |
-| Minimappa | `js/eye.js` (riconoscimento), `js/eye-worker.js` (cattura), `js/sight.js` (pannello), `js/alarm.js` (avvisi), `js/heat.js` e `js/prowl.js` (mappa di calore) |
+| Oggetti e minion | `js/shop.js`, `js/counter.js` (perché un oggetto serve contro di loro), `js/scout-notes.js`, `js/knowledge.js`, `js/builds.js`, `js/matchups.js`, `js/starts.js`, `js/choice.js` |
+| Minimappa | `js/eye.js` (riconoscimento), `js/eye-worker.js` (cattura), `js/sight.js` (pannello), `js/alarm.js` (avvisi), `js/trace.js` (ultimo avvistamento), `js/heat.js` e `js/prowl.js` (mappa di calore) |
 | Preparazione e scouting | `js/setup.js`, `js/intel.js`, `js/prep.js`, `js/scout.js`, `js/people.js` |
 | Coach a richiesta | `js/ask.js`, `js/voice.js` |
 | Oro, riepilogo, clip | `js/gold.js`, `js/charts.js`, `js/diary.js`, `js/habits.js`, `js/review.js`, `js/moments.js`, `js/clips.js` |
 | Interfaccia | `index.html`, `css/style.css`, `js/app.js`, `js/plan.js`, `js/serious.js`, `js/live.js`, `js/demo.js`, `js/audio.js` |
 | Dati e addestramento | `tools/stats/`, `tools/sync-ddragon.mjs`, `tools/sync-map.mjs` |
 
-`js/stats.js`, `js/board.js`, `js/damage.js`, `js/builds.js`, `js/matchups.js`, `js/runes.js`, `js/prowl.js`, `js/style.js`, `js/ddragon.js` e `js/mapicons.js` sono generati: valuta chi li genera e la coerenza dei valori, non lo stile.
+`js/stats.js`, `js/board.js`, `js/damage.js`, `js/builds.js`, `js/matchups.js`, `js/starts.js`, `js/choice.js`, `js/knowledge.js`, `js/runes.js`, `js/prowl.js`, `js/style.js`, `js/ddragon.js` e `js/mapicons.js` sono generati: valuta chi li genera e la coerenza dei valori, non lo stile.
 
 ## Affermazioni da mettere alla prova
 
@@ -68,6 +68,9 @@ Sito statico in italiano, JavaScript senza librerie, più un piccolo programma l
 - Draft: regressione su 223.513 partite, provata su 33.527 successive; accuratezza 54,1% e buona calibrazione.
 - Partita: 72% di accuratezza complessiva. Drago 9 punti, Barone 18, inibitore 23.
 - Oggetti: a parità di campione e avversario, seguire il primo consiglio vale 0,76 punti (±0,08) con i matchup e 0,5 (±0,08) senza, sul 20% di partite più recenti. Su una finestra precedente la differenza era più piccola (0,51 contro 0,39): valuta se il miglioramento è solido. La soglia del 10% è stata scelta su partite diverse da quelle della prova.
+- Oggetti di partenza: sul 20% di partite più recenti, chi parte con il consigliato è avanti al 15' 1,97 volte in più su 100 (±0,26); sulla vittoria +0,19 (±0,26), cioè niente di misurabile.
+- Situazionali: `tools/stats/choice.py` sceglie la soglia su 6 milioni di acquisti e la conferma su 1,5 milioni più recenti: 4,8% degli acquisti, +1,23 vittorie su 100 ognuno (±0,52), +0,90 in corsia (±0,66). Il criterio (la soglia più prudente che conserva l'80% del guadagno massimo) è nostro, ed è stato fissato dopo avere guardato le curve e altre versioni della regola anche sulle partite di conferma: quanto pesa? Contro la regola precedente, con le soglie decise a occhio, il miglioramento sulle partite recenti è +0,02 (±0,03): non dimostrato.
+- L'errore conta una volta sola gli acquisti della stessa partita. Il guadagno si stima pesando di più le scelte rare: regge se le probabilità di scelta sono stimate male?
 - Il confronto è tra chi ha comprato il consigliato e chi ha comprato altro, non un esperimento: quanto può pesare che i due gruppi siano diversi?
 - "Chi usa spesso un campione vince 3,6 punti in più."
 - I dati vengono da classificate singole nordamericane di livello alto, patch 16.1-16.17: quanto si possono trasferire a cinque amici che giocano insieme?
@@ -139,6 +142,8 @@ Non riportarli come scoperte, ma dicci se sono più gravi di come li descriviamo
 - Il coach è stato provato con un Claude finto, il bot con un Discord finto.
 - L'API del client non è supportata ufficialmente da Riot e può cambiare.
 - La lettura della minimappa non è approvata da Riot.
+- `npm run statistiche` è stato provato per intero solo su un pezzo di archivio (11.000 partite, dove alcuni test non passano per i pochi dati). Con l'archivio completo sono stati lanciati i singoli programmi.
+- Ultimo avvistamento e lettura senza condivisione sono stati provati solo con Wine e una finestra finta, mai sul gioco vero.
 - L'archivio di partite usato per le statistiche non dichiara una licenza; nel repository ci sono solo medie.
 - Voti e tratti dei campioni in `js/traits.js` sono curati a mano.
 - Per rifare le statistiche servono 16,5 GB di dati: se non li scarichi, limita il giudizio al metodo e ai valori presenti.

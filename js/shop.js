@@ -10,7 +10,8 @@
  * Si sceglie tra gli oggetti di base, quelli che con quel campione si comprano di solito:
  * vince chi rende di piu' a parita' di partita, contando anche cosa fa l'oggetto contro
  * quello che sanno fare e hanno addosso i nemici (js/counter.js). Un oggetto situazionale
- * passa davanti solo con un motivo forte, che si dice.
+ * passa davanti solo con un motivo, che si dice, e se rende abbastanza di piu': quanto lo
+ * decidono le partite (js/choice.js).
  */
 (function (root) {
   const node = typeof module !== "undefined";
@@ -18,6 +19,7 @@
   const M = node ? require("./matchups.js") : root.EloMatchups;
   const S = node ? require("./starts.js") : root.EloStarts;
   const C = node ? require("./counter.js") : root.EloCounter;
+  const RULE = node ? require("./choice.js") : root.EloChoice;
   const { CHAMPIONS } = node ? require("./champions.js") : root.EloChampions;
   const { traitsOf } = node ? require("./traits.js") : root.EloTraits;
   const { damageOf } = node ? require("./comp.js") : root.EloComp;
@@ -111,15 +113,19 @@
   }
 
   const FIRM = 0.4;             // da qui un oggetto e' gia' iniziato
-  const BASE = [0.4, 0.2];      // di base: quasi la meta' di quanto si compra il primo, o uno su cinque
-  const STRONG = 0.7;           // quanto deve essere forte il motivo di un situazionale
-  const EDGE = 1;               // e di quanti punti deve rendere di piu'
-  const WORTH = [0.5, 1.5];     // punti per unita' di forza dei motivi: quelli che le medie sentono gia' in parte, e quelli di adesso
-  const HABIT = 0.2;            // a resa quasi uguale, quello piu' comprato
   /*
-   * Gli oggetti di un posto, dal consigliato. Le soglie sono provate sulle partite piu'
-   * recenti, mai viste dalle stime: i numeri sono in AUDIT.md.
+   * Le soglie di js/choice.js, cercate da tools/stats/choice.py. base: da quanto si compra
+   * un oggetto e' "di base"; proof: quanti punti devono dare i motivi di un situazionale;
+   * edge: di quanti punti deve rendere di piu'; scale: quanto vale un punto stimato; worth:
+   * punti per unita' di forza di ogni tipo di motivo di js/counter.js;
+   * cap: quanti punti danno al massimo; habit: a resa quasi uguale, quello piu' comprato.
+   * meta: quanto si guadagna con ogni soglia.
    */
+  const { base: BASE, proof: PROOF, edge: EDGE, scale: SCALE, worth: WORTH, cap: CAP, habit: HABIT } = RULE;
+  const STAY = 1;               // l'obiettivo gia' detto cambia solo per almeno un punto: scelta nostra, per non cambiare idea di continuo
+  // I punti di un motivo. Quelli che nelle partite non rendono valgono zero: si dicono, ma dopo gli altri.
+  const value = (f) => f.force * (WORTH[f.kind] || 0);
+  // Gli oggetti di un posto, dal consigliato.
   function rank(list, view, owned, { id, role, later = false, start = false, keep = 0 }) {
     const has = new Set(owned);
     const rows = list.filter(([id]) => !has.has(id) && ![...(CLASH.get(id) || [])].some((x) => has.has(x)) && item(id)).map(([i, share, post]) => {
@@ -130,10 +136,10 @@
       const sum = (l) => l.reduce((a, b) => a + b, 0);
       const vs = against(id, role, view.foes, i, later);
       const lane = vs.find((v) => v.lane) || null;
-      const facts = start ? [] : C.reasons(i, view.seen);
-      const force = Math.max(-1, Math.min(2, sum(facts.map((f, k) => f.force * (k ? 0.5 : 1)))));
+      const facts = start ? [] : C.reasons(i, view.seen).sort((a, b) => value(b) - value(a) || b.force - a.force);
+      const proof = Math.min(CAP, sum(facts.map(value)));
       const points = post / 10 + sum(gain) + sum(vs.map((v) => v.gain));
-      return { id: i, base: share / 100, odds: (share / 100) * Math.exp(sum(pull) + sum(vs.map((v) => v.pull))), points, facts, force, score: points + HABIT * Math.log(share / 100) + Math.min(3, sum(facts.map((f) => f.force * WORTH[+f.live]))),
+      return { id: i, base: share / 100, odds: (share / 100) * Math.exp(sum(pull) + sum(vs.map((v) => v.pull))), points, facts, proof, score: SCALE * points + proof + HABIT * Math.log(share / 100),
         inLane: (share / 100) * Math.exp(lane?.pull || 0), lane, vs, pull, gain, ...recipe(i, owned) };
     });
     // Fuori dalla lista restano le scelte rare: contano nel totale.
@@ -153,9 +159,9 @@
     const most = Math.max(...rows.map((r) => r.started));
     const tier = (r) => (start ? 0 : r.started < FIRM ? +r.main : r.started < most - 0.15 ? 1.5 : 2 + r.main);
     rows.sort((a, b) => tier(b) - tier(a) || (tier(a) ? b.score - a.score : b.share - a.share));
-    // Fuori da quelli di base si va solo per un motivo forte, e se rende di piu'.
+    // Fuori da quelli di base si va solo con un motivo da dire, e se rende abbastanza di piu'.
     if (!start && rows[0]?.started < FIRM) {
-      const other = rows.filter((r) => !r.main && r.force >= STRONG && r.score >= rows[0].score + EDGE).sort((a, b) => b.score - a.score)[0];
+      const other = rows.filter((r) => !r.main && r.proof >= PROOF && r.score >= rows[0].score + EDGE).sort((a, b) => b.score - a.score)[0];
       if (other) rows.unshift(...rows.splice(rows.indexOf(other), 1));
     }
     hold(rows, keep, owned);
@@ -181,7 +187,7 @@
     const spare = mine(was);
     const own = mine(now).filter((i) => { const at = spare.indexOf(i); if (at < 0) return true; spare.splice(at, 1); return false; });
     if (now.started >= FIRM && now.started >= was.started + 0.15 && own.length) now.turn = { from: was.id, own };
-    else if (was.started < FIRM && (was.main ? now.score >= was.score + EDGE : was.force < STRONG / 2)) now.turn = { from: was.id, own: [] };
+    else if (was.started < FIRM && (was.main ? now.score >= was.score + STAY : was.proof < PROOF / 2)) now.turn = { from: was.id, own: [] };
     else rows.unshift(...rows.splice(rows.indexOf(was), 1));
   }
 
@@ -235,7 +241,7 @@
    * Il prossimo acquisto. items: id nell'inventario; minute: minuto di gioco; keep:
    * l'obiettivo detto un momento fa, che senza un motivo non cambia.
    * Restituisce { boots, next: [migliore, alternativa], side, done, turn } oppure null;
-   * side: un situazionale che qui ha senso ma non abbastanza da passare davanti; turn:
+   * side: un situazionale che qui vale quanto il consigliato, ma non abbastanza di piu' da passare davanti; turn:
    * perche' non e' piu' quello di prima, da dire a chi gioca.
    */
   function next({ id, role, items = [], minute = 0, foes = [], keep = 0 }) {
@@ -256,7 +262,7 @@
     // Un oggetto quasi a meta' si finisce, poi gli stivali; e gli stivali gia' detti restano.
     const early = !!due && !(main[0]?.id === keep && main[0].started >= FIRM) || !!boots.length && boots[0].id === keep;
     const list = early ? boots : main;
-    const side = list.slice(2).filter((r) => !r.main && r.force >= STRONG * 0.75).sort((a, b) => b.score - a.score)[0] || null;
+    const side = list.slice(2).filter((r) => !r.main && r.proof >= PROOF && r.score >= list[0].score).sort((a, b) => b.score - a.score)[0] || null;
     return { next: list.slice(0, 2), side, after: (early ? main : boots).slice(0, 2), boots: early, done, due: early ? t.b[0] : t[key]?.[0] ?? null, view, turn: turn(list[0], keep, bag, early) };
   }
 

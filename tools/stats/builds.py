@@ -80,9 +80,14 @@ X = np.stack([(T[:, :, 0] * T[:, :, 1]).sum(1) / T[:, :, 1].sum(1), T[:, :, 2].s
 mean, sd = X.mean(0), X.std(0); Z = (X - mean) / sd
 Zw = np.stack([within(Z[:, c]) for c in range(len(CTX))], 1)
 
-# Gli stessi acquisti servono a matchups.py.
+# L'oro in piu' o in meno del proprio avversario, adesso e cinque minuti dopo.
+gap = (gold[f, seat] - gold[f, (seat + 5) % 10]).astype(np.float32); f5 = f + 5; gap5 = np.full(len(f), np.nan, np.float32); on = f5 < fp[G + 1]
+gap5[on] = gold[f5[on], seat[on]] - gold[f5[on], (seat[on] + 5) % 10]
+
+# Gli stessi acquisti servono a matchups.py e a choice.py.
 np.savez(folder + "/acquisti.npz", G=G.astype(np.int32), t=head[G, 0], role=role.astype(np.int8), slot=slot.astype(np.int8), me=me.astype(np.int16), item=item.astype(np.int16),
-         rest=rest.astype(np.float32), Z=Z.astype(np.float32), foe=champs.reshape(-1, 2, 5)[G, 1 - side].astype(np.int16), cell=ci.astype(np.int32))
+         rest=rest.astype(np.float32), Z=Z.astype(np.float32), foe=champs.reshape(-1, 2, 5)[G, 1 - side].astype(np.int16), cell=ci.astype(np.int32),
+         seat=seat.astype(np.int8), when=when.astype(np.float32), gap=gap, gap5=gap5)
 
 def learn(use):
     """Effetti da un sottoinsieme di acquisti. Restituisce anche come usarli."""

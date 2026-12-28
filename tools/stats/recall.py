@@ -4,7 +4,8 @@ Quando conviene tornare in base nei primi 14 minuti, sulle partite estratte da l
 
     python3 -I tools/stats/recall.py CARTELLA [vita] [scelta] [torre] [drago]
 
-Serve numpy. Tutto insieme circa 40 secondi, oppure una parte per volta.
+Serve numpy. Tutto insieme circa 40 secondi, oppure una parte per volta. La parte
+"torre" aggiorna i pesi in js/recall.js; le altre danno numeri da leggere.
 
 Per ogni giocatore e ogni minuto si confronta chi compra in base nei 5-25 secondi
 dopo con chi non compra nei 45 secondi dopo. Si conta tutto dal trentesimo secondo,
@@ -15,13 +16,16 @@ oro in tasca, vita, vantaggio e vita dell'avversario. Resta un confronto tra sce
 fatte da persone, non un esperimento: dove era l'ondata non lo sa nessuno.
 """
 import glob
+import re
 import sys
+from pathlib import Path
 
 import numpy as np
 
 BUY, DEATH, PLATE, TOWER, BEAST = range(5)
 XP = np.array([280, 660, 1140, 1720, 2400, 3180, 4060, 5040, 6120, 7300, 8580, 9960, 11440, 13020, 14700, 16480, 18360])
 LANE = {0: 0, 2: 1, 3: 2, 4: 2}
+ROLE = {0: "top", 2: "mid", 3: "adc"}   # le tre corsie, come le chiama js/recall.js
 NAMES = ["top", "jungle", "mid", "adc", "support"]
 K = 100000
 FAR = 10 ** 6
@@ -136,7 +140,7 @@ def choice():
     GO = GO > 0
 
     # Quanto pesano oro ed esperienza sulla vittoria, per sommarli in una misura sola.
-    i = np.random.default_rng(1).choice(len(WIN), 400000, replace=False)
+    i = np.random.default_rng(1).choice(len(WIN), min(len(WIN), 400000), replace=False)
     X = np.stack([np.ones(len(i)), GD[i] / 1000, XD[i] / 1000], 1)
     w = np.zeros(3)
     for _ in range(8):
@@ -191,7 +195,8 @@ def choice():
 
 
 def tower():
-    print("\nRISCHIO per la torre tornando: la stima usata in js/recall.js (WALL)")
+    print("\nRISCHIO per la torre tornando: la stima di js/recall.js (WALL), che viene aggiornata")
+    rows = ""
     print("colonne: base, vantaggio, vantaggio al quadrato, avversario a terra, minuto, minuto al quadrato")
 
 
@@ -229,10 +234,15 @@ def tower():
         pair = lambda k: f"{100 * q[k].mean():.0f}/{100 * Y[k].mean():.0f}"
         cut = np.digitize(q, [0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5])
         print(f"  {NAMES[r]:4s} [{', '.join(f'{v:.3f}' for v in w)}]  n={len(A)}")
+        rows += f"    {ROLE[r]}: [{', '.join(f'{v:.3f}' for v in w)}],\n"
         print("       sull'altra meta' delle partite, previsto/vero: " + "  ".join(pair(new & (cut == i)) for i in range(8) if (new & (cut == i)).sum() > 300))
         print("       per minuto: " + "  ".join(f"{m}' {pair(new & (A[:, 4] == m))}" for m in range(3, 13)))
         print("       per patch: " + "  ".join(f"{v:.0f} {pair(A[:, 7] == v)}" for v in np.unique(A[:, 7]) if (A[:, 7] == v).sum() > 1500))
         print("       loro jungler vicino, a meta', lontano o a terra: " + "  ".join(pair(new & (A[:, 9] == i)) for i in (0, 1, 2)))
+    file = Path(__file__).resolve().parents[2] / "js" / "recall.js"
+    text, n = re.subn(r"(const WALL = \{\n).*?(  \};)", lambda m: m[1] + rows + m[2], file.read_text(encoding="utf-8"), count=1, flags=re.S)
+    assert n == 1, "WALL non trovato in js/recall.js"
+    file.write_text(text, encoding="utf-8")
 
 
 def dragon():

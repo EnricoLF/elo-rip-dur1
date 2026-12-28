@@ -2,13 +2,15 @@
 Come gioca di solito ogni ruolo: serve a disegnare lo stile di un giocatore
 rispetto agli altri, invece che con numeri a caso.
 
-    zcat matches.jsonl.gz | head -n 12000 | python3 -I tools/stats/style.py js/style.js
+    zcat matches.jsonl.gz | python3 -I tools/stats/style.py js/style.js 12000
+
+Il secondo numero e' quante partite bastano: medie cosi' semplici non migliorano oltre.
 
 Per ruolo, media e scarto di quello che il client dice di ogni partita: prese a
 uccisioni al minuto, minion al minuto, visione al minuto, danni agli obiettivi e
 ai campioni al minuto, morti al minuto. Nessun giocatore viene salvato.
 """
-import sys, json, math, msgspec
+import sys, json, math, itertools, msgspec
 S = msgspec.Struct
 class P(S):
     teamPosition: str = ""; gameEndedInEarlySurrender: bool = False
@@ -23,7 +25,7 @@ ROLE = {"TOP": "top", "JUNGLE": "jungle", "MIDDLE": "mid", "BOTTOM": "adc", "UTI
 AXES = ["fights", "farm", "vision", "objectives", "damage", "deaths"]
 sums = {r: [[0, 0.0, 0.0] for _ in AXES] for r in ROLE.values()}
 games = 0
-for line in sys.stdin.buffer:
+for line in itertools.islice(sys.stdin.buffer, int(sys.argv[2]) if len(sys.argv) > 2 else None):
     try: i = dec.decode(line).match.info
     except msgspec.DecodeError: continue
     ps = i.participants
