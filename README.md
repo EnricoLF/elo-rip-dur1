@@ -164,8 +164,8 @@ I consigli in partita usano solo ciò che i giocatori vedono già (tabellone, an
 
 Spenta all'inizio di ogni sessione. Nel riquadro **Il loro jungler** si preme **Guarda la minimappa** e si sceglie lo schermo dove si gioca. Da lì l'app segue le icone dei cinque nemici, e segnala:
 
-- **Il loro jungler**: appena compare dice dove, "Lee Sin, fossa del drago", e gli mette un anello viola attorno.
-- **Pericolo in corsia**: un nemico che non è il tuo avversario arriva vicino alla tua corsia. Anello rosso, cornice della minimappa che pulsa e un lampo ai bordi dello schermo. Si può aggiungere un suono.
+- **Il loro jungler**: appena compare dice dove, "Lee Sin, fossa del drago", e gli mette un anello viola attorno. Poi tace finché resta visibile, anche se cambia zona, e lo ridice solo dopo 30 secondi in cui non si è visto da nessuna parte.
+- **Pericolo in corsia**: un nemico che non è il tuo avversario arriva vicino alla tua corsia. Anello rosso, cornice della minimappa che pulsa e un lampo ai bordi dello schermo. Si può aggiungere un suono, che per lo stesso nemico non torna prima di 30 secondi.
 - **Nemici in giro**: un nemico di corsia si vede lontano dalla sua, nei primi quindici minuti. Anello arancione.
 - **Dove può essere il jungler**, spenta all'inizio: quando sparisce, colora la minimappa dove è più probabile che sia, da 50% a 400% di intensità.
 

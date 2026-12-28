@@ -22,6 +22,7 @@
   let changed = () => {};
   let moved = () => {};
   let shared = () => {};
+  const fresh = window.EloEye.herald(); // se vale la pena dirlo a voce
   let spots = new Map(); // tutti i nemici: id -> { id, x, y, at }
   let box = null;        // dove sta la minimappa nello schermo condiviso
   let lay = null;        // la mappa di calore da disegnare sull'anteprima
@@ -130,10 +131,11 @@
     if (m.type === "state") { info = m; state = m.state; }
     if (m.type === "seen") {
       const before = now?.key;
+      const news = fresh(m.id, m.spot, m.at);
       now = m.spot;
       latest = { spot: m.spot, id: m.id, at: m.at };
-      if (m.news) tell(`${champs.get(m.id).name}, ${m.spot.say}.`, true);
-      if (m.news || before !== now.key) changed();
+      if (news) tell(`${champs.get(m.id).name}, ${m.spot.say}.`, true);
+      if (news || before !== now.key) changed();
     }
     if (m.type === "gone") { now = null; changed(); }
     if (m.type === "all") {

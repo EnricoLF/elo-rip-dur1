@@ -337,33 +337,43 @@
   /* ---------- quando dirlo ---------- */
 
   const SURE = 0.66;   // basta un'immagine sola se supera SURE + 0.1, altrimenti due di fila
-  const AWAY = 5000;   // ricompare dopo cosi' tanto: si annuncia di nuovo
-  const AGAIN = 7000;  // si sposta altrove mentre si vede: non prima di cosi'
+  const AWAY = 30000;  // si dice di nuovo solo dopo cosi' tanto senza vederlo mai
 
   /*
    * Trasforma i riconoscimenti, immagine per immagine, in avvistamenti.
-   * step(ms, hit) con hit = { x, y, score } o null; restituisce
-   * { seen, news }: dov'e' adesso (o null) e se vale la pena dirlo.
+   * step(ms, hit) con hit = { x, y, score } o null; restituisce { seen }: dov'e'
+   * adesso, o null.
    */
   function watcher(blue) {
-    let [seen, last, held, told, key] = [null, -Infinity, null, -Infinity, ""];
+    let [seen, last, held] = [null, -Infinity, null];
     return {
       blue,
       step(ms, hit) {
         const ok = hit && hit.score >= SURE;
         const firm = ok && (hit.score >= SURE + 0.1 || !!seen || (held && ms - held.ms < 1200 && Math.hypot(held.x - hit.x, held.y - hit.y) < 0.06));
         held = ok ? { ...hit, ms } : held;
-        let news = false;
         if (firm) {
-          const gap = ms - last;
-          const p = place(hit.x, hit.y, blue);
-          seen = { ...p, x: hit.x, y: hit.y, ms };
+          seen = { ...place(hit.x, hit.y, blue), x: hit.x, y: hit.y, ms };
           last = ms;
-          if (p.home) key = "";
-          else if (gap > AWAY || !key || (p.key !== key && ms - told > AGAIN)) { news = true; told = ms; key = p.key; }
         } else if (seen && ms - last > 1200) seen = null;
-        return { seen, news };
+        return { seen };
       },
+    };
+  }
+
+  /*
+   * Quando dirlo a voce: la prima volta che si vede, poi silenzio finche' resta
+   * visibile, anche se cambia zona. Si ridice solo dopo AWAY senza vederlo da nessuna
+   * parte. Sta nella pagina e non nel worker, che riparte da zero ogni volta che
+   * ritrova la minimappa. In base non interessa a nessuno.
+   */
+  function herald() {
+    const last = new Map();
+    return (id, spot, ms) => {
+      if (spot.home) return false;
+      const gap = ms - (last.get(id) ?? -Infinity);
+      last.set(id, ms);
+      return gap >= AWAY;
     };
   }
 
@@ -382,7 +392,7 @@
     return best;
   }
 
-  const api = { bare, ring, hostile, trust, SURE, place, watcher, measure, chart, locate, refine, luminance, SIDE, ICON, shrink, detail, template, model, find, at, corr };
+  const api = { bare, ring, hostile, trust, SURE, AWAY, place, watcher, herald, measure, chart, locate, refine, luminance, SIDE, ICON, shrink, detail, template, model, find, at, corr };
   if (typeof module !== "undefined") module.exports = api;
   else root.EloEye = api;
 })(typeof self !== "undefined" ? self : this);

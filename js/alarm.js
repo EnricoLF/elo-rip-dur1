@@ -17,7 +17,7 @@
   const TIGHT = 1300;     // ... se e' ancora nel suo bosco
   const FAR = 3000;       // quanto e' lontano dalla sua corsia chi va in giro
   const STAY = 4000;      // il segnale resta un po' dopo che sparisce
-  const AGAIN = 9000;     // lo stesso nemico, un pericolo nuovo non prima di cosi'
+  const AGAIN = 30000;    // lo stesso nemico: un pericolo nuovo solo dopo tutto questo tempo fuori
 
   // Le corsie, dalla base blu a quella rossa.
   const LANES = {

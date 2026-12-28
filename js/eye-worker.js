@@ -112,7 +112,7 @@ function look(now) {
     const out = w.step(now, hit && { x: hit.x, y: hit.y, score: hit.trust });
     w.seen = out.seen;
     if (id !== cast.target) continue;
-    if (out.seen) postMessage({ type: "seen", news: out.news, spot: out.seen, id, at: Date.now() });
+    if (out.seen) postMessage({ type: "seen", spot: out.seen, id, at: Date.now() });
     else if (was) postMessage({ type: "gone" });
   }
   const spots = [cast.target, ...rest].filter((id) => watch[id].seen).map((id) => { const { x, y, ms } = watch[id].seen; return { id, x, y, at: Date.now() - (now - ms) }; });

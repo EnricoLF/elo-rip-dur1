@@ -17,8 +17,11 @@ test("il jungler vicino alla tua corsia e' un pericolo, nel suo bosco no", () =>
   assert.equal(near.news[0].kind, "danger");
   // Finche' resta li' e' lo stesso pericolo: si avvisa una volta sola.
   assert.deepEqual(A.step(s, { g: game(), spots: [spot("Vi", "jungle", 7600, 6800, 4000)], now: 4000, on: ALL }).news, []);
+  // Entra ed esce dalla zona: per mezzo minuto non si riavvisa, poi si'.
+  const walk = (gx, t) => A.step(s, { g: game(), spots: [spot("Vi", "jungle", gx, 6900, t)], now: t, on: ALL }).news.length;
+  assert.deepEqual([walk(11000, 9000), walk(7800, 14000), walk(11000, 20000), walk(7800, 43000), walk(11000, 50000), walk(7800, 74000)], [0, 0, 0, 0, 0, 1]);
   // Dopo un po' che non si vede, il segnale sparisce.
-  assert.deepEqual(A.step(s, { g: game(), spots: [spot("Vi", "jungle", 7600, 6800, 4000)], now: 4000 + A.STAY + 1, on: ALL }).pulses, []);
+  assert.deepEqual(A.step(s, { g: game(), spots: [spot("Vi", "jungle", 7600, 6800, 80000)], now: 80000 + A.STAY + 1, on: ALL }).pulses, []);
 });
 
 test("il tuo avversario di corsia non e' un pericolo, chi lascia la sua si'", () => {

@@ -19,6 +19,7 @@ function page() {
   const log = { tracks: [], workers: [] };
   let n = 0;
   const window = {
+    EloEye: require("../js/eye.js"),
     EloApp: { $: () => null, el, champs: new Map([["LeeSin", { name: "Lee Sin" }], ["Ahri", { name: "Ahri" }]]) },
     MediaStreamTrackProcessor: class { constructor() { this.readable = {}; } }, OffscreenCanvas: class {},
   };
@@ -38,7 +39,8 @@ function page() {
   const shown = (text) => all(body, text).some((x) => { for (let y = x; y; y = y.parentElement) if (y.hidden) return false; return true; });
   const press = (text) => [...all(body, text), ...all(window.EloSight.panel, text)][0].onclick();
   const pass = (ms) => { for (const [id, t] of [...timers]) if (t.ms <= ms) { timers.delete(id); t.f(); } };
-  return { S: window.EloSight, log, shown, press, pass };
+  const hear = (m) => log.workers[0].onmessage({ data: m });
+  return { S: window.EloSight, log, shown, press, pass, hear };
 }
 const GAME = { rift: true, result: "", blue: true, hunter: { id: "LeeSin" }, us: { players: [{ id: "Ahri" }] }, them: { players: [{ id: "LeeSin" }] } };
 const STOP = "Smetti di guardare";
@@ -75,4 +77,23 @@ test("senza una partita da seguire smette da solo dopo cinque minuti", async () 
   S.game({ ...GAME, result: "W" });
   pass(5 * 60000);
   assert.deepEqual([log.tracks[0].live, shown(STOP)], [false, false]);
+});
+
+test("il jungler si annuncia una volta, anche se la minimappa si perde e si ritrova", async () => {
+  const { S, press, hear } = page();
+  const said = [];
+  S.wire({ tell: (text, urgent) => { if (urgent) said.push(text); }, changed() {} });
+  S.game(GAME);
+  await press("Guarda la minimappa");
+  const see = (say, at) => hear({ type: "seen", id: "LeeSin", at, spot: { x: 0.5, y: 0.5, key: say, say, home: false } });
+  see("mid", 1000);
+  see("fossa del drago", 9000);
+  hear({ type: "gone" });
+  // Una lettura saltata chiude e riapre la partita: e' sempre lo stesso avvistamento.
+  S.game(null);
+  S.game(GAME);
+  see("bot", 20000);
+  assert.deepEqual(said, ["Lee Sin, mid."]);
+  see("top", 50000);
+  assert.deepEqual(said, ["Lee Sin, mid.", "Lee Sin, top."]);
 });

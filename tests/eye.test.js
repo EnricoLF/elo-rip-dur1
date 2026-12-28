@@ -120,23 +120,30 @@ test("i posti hanno il nome che usano i giocatori, dai due lati", () => {
   assert.equal(E.place(0.97, 0.03, true).home, true);
 });
 
-test("si annuncia quando compare o cambia posto, non a ogni immagine", () => {
+test("si annuncia la prima volta, poi solo dopo mezzo minuto senza vederlo", () => {
   const w = E.watcher(true);
+  const fresh = E.herald();
   const top = { x: 0.08, y: 0.3, score: 0.95 };
   const drake = { x: 0.67, y: 0.7, score: 0.95 };
-  const run = (from, to, hit) => { let n = 0; for (let t = from; t < to; t += 250) n += w.step(t, hit).news; return n; };
+  const run = (from, to, hit) => { let n = 0; for (let t = from; t < to; t += 250) { const { seen } = w.step(t, hit); if (seen) n += fresh("Vi", seen, t); } return n; };
   assert.equal(run(0, 4000, top), 1);
   // Sparisce un attimo, per un ping o un'altra icona sopra: niente doppioni.
   assert.equal(run(4000, 5500, null), 0);
   assert.equal(w.step(5500, null).seen, null);
   assert.equal(run(5750, 6500, top), 0);
-  // Si sposta: si dice, una volta sola.
-  assert.equal(run(8000, 12000, drake), 1);
-  // Via per un po' e poi di nuovo li'.
-  assert.equal(run(12000, 20000, null), 0);
-  assert.equal(run(20000, 21000, drake), 1);
-  // Nella sua base non interessa a nessuno.
-  assert.equal(run(40000, 42000, { x: 0.97, y: 0.03, score: 0.95 }), 0);
+  // Finche' si vede puo' cambiare zona quanto vuole: silenzio.
+  for (let t = 6500; t < 60000; t += 4000) assert.equal(run(t, t + 4000, (t / 500) % 2 ? drake : top), 0);
+  // Via per meno di mezzo minuto, anche se ricompare altrove: ancora silenzio.
+  assert.equal(run(62500, 85000, null), 0);
+  assert.equal(run(85000, 86000, top), 0);
+  // Mezzo minuto senza vederlo: si ridice, una volta sola.
+  assert.equal(run(86000, 118000, null), 0);
+  assert.equal(run(118000, 122000, drake), 1);
+  // Nella sua base non interessa a nessuno, e non conta come averlo visto.
+  assert.equal(run(160000, 162000, { x: 0.97, y: 0.03, score: 0.95 }), 0);
+  assert.equal(run(162000, 163000, top), 1);
+  // Ogni nemico per conto suo.
+  assert.equal(fresh("Zed", { home: false }, 163000), true);
 });
 
 test("un riconoscimento incerto deve ripetersi nello stesso punto", () => {
