@@ -14,6 +14,8 @@ tirato verso zero quando le partite sono poche. La prova usa il 20% piu' recente
 """
 import sys, os, json, glob, numpy as np
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import patch as era
 ROLES = ["top", "jungle", "mid", "adc"]      # da support si parte sempre con lo stesso
 CORE = 0.15                                  # si consiglia solo cio' con cui parte almeno uno su sette
 WIN = 0.25                                   # quanto pesa la partita rispetto alla corsia
@@ -34,19 +36,20 @@ class Role:
     def __init__(s, G, R):
         side = lambda k: np.r_[G[:, R, k] - G[:, R + 5, k], G[:, R + 5, k] - G[:, R, k]].astype(float)
         both = lambda k: np.r_[G[:, R, k], G[:, R + 5, k]]
-        s.t = both(0); s.me = both(2); s.foe = np.r_[G[:, R + 5, 2], G[:, R, 2]]; s.won = both(3).astype(float); s.blue = np.r_[np.ones(len(G)), np.zeros(len(G))]
-        bag = np.r_[G[:, R, 10:], G[:, R + 5, 10:]]; it = np.where(np.isin(bag, START), bag, 0)
+        s.t = both(0); s.patch = both(10); s.every = np.unique(G[:, 0, 10]); s.me = both(2); s.foe = np.r_[G[:, R + 5, 2], G[:, R, 2]]; s.won = both(3).astype(float); s.blue = np.r_[np.ones(len(G)), np.zeros(len(G))]
+        bag = np.r_[G[:, R, 11:], G[:, R + 5, 11:]]; it = np.where(np.isin(bag, START), bag, 0)
         # Chi ne compra due parte con il primo per prezzo: capita di rado.
         s.item = it.max(1)
         s.gold = side(6) / 1000; xp = side(7) / 1000; X = np.c_[s.blue * 2 - 1, s.gold, xp]; b = logistic(X, s.won)
         s.lead = X[:, 1:] @ b[1:]; s.ahead = (s.lead > 0).astype(float); s.value = 1 / (1 + np.exp(-s.lead)); s.w = b[1:]
         ok = s.item > 0
-        for k in ("t", "me", "foe", "won", "blue", "item", "gold", "lead", "ahead", "value"): setattr(s, k, getattr(s, k)[ok])
+        for k in ("t", "patch", "me", "foe", "won", "blue", "item", "gold", "lead", "ahead", "value"): setattr(s, k, getattr(s, k)[ok])
         s.champ = np.unique(np.r_[s.me, s.foe]); s.N = len(s.champ); s.its = np.unique(s.item); s.I = len(s.its)
         s.m, s.f, s.i = np.searchsorted(s.champ, s.me), np.searchsorted(s.champ, s.foe), np.searchsorted(s.its, s.item)
         s.pair = s.m * s.N + s.f
     def shares(s, r):
-        n = np.zeros((s.N, s.I)); np.add.at(n, (s.m[r], s.i[r]), 1); return n / np.maximum(n.sum(1, keepdims=True), 1), n
+        """Con cosa si parte adesso (le patch vecchie contano meno, vedi patch.py), e quante partite ci sono in tutto."""
+        n = np.zeros((s.N, s.I)); np.add.at(n, (s.m[r], s.i[r]), 1); return era.track(s.m[r], s.i[r], s.patch[r], s.every, s.N, s.I)[-1].astype(float), n
     def effects(s, r, y, rounds=60):
         """
         Quanto rende ogni oggetto: [campione, oggetto], [avversario, oggetto], [campione,

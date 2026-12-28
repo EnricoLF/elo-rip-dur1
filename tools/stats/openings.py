@@ -10,7 +10,7 @@ viene salvato.
 import sys, os, glob, multiprocessing as mp, numpy as np, msgspec
 S = msgspec.Struct
 class P(S): teamId: int; championId: int; win: bool; participantId: int; teamPosition: str = ""; gameEndedInEarlySurrender: bool = False
-class I(S): gameCreation: int; gameDuration: int; participants: list[P]
+class I(S): gameVersion: str; gameCreation: int; gameDuration: int; participants: list[P]
 class Me(S): matchId: str
 class M(S): metadata: Me; info: I
 class E(S): type: str; timestamp: int = 0; itemId: int = 0; participantId: int = 0; beforeId: int = 0; victimId: int = 0
@@ -25,7 +25,7 @@ BEFORE = 80000      # millisecondi: dopo, un acquisto e' gia' un ritorno in base
 BAG = 5             # oggetti diversi che si tengono, pozioni comprese
 
 # Una riga a testa: partita, posto, campione, vinta, oro ed esperienza al 10' e al 15',
-# minion al 10', morti prima del 10', poi quello che ha comprato.
+# minion al 10', morti prima del 10', patch, poi quello che ha comprato.
 def one(line):
     d = dec.decode(line); i = d.match.info; ps = i.participants; frames = d.timeline.info.frames
     if len(ps) != 10 or i.gameDuration < 960 or len(frames) < 16 or any(p.gameEndedInEarlySurrender for p in ps): return None
@@ -42,10 +42,10 @@ def one(line):
             if e.timestamp > BEFORE or e.participantId not in bag: continue
             if e.type == "ITEM_PURCHASED": bag[e.participantId].append(e.itemId)
             elif e.type == "ITEM_UNDO" and e.beforeId in bag[e.participantId]: bag[e.participantId].remove(e.beforeId)
-    game = d.match.info.gameCreation; a, b = frames[10].participantFrames, frames[15].participantFrames; out = []
+    game = i.gameCreation; v = i.gameVersion.split("."); patch = int(v[0]) * 100 + int(v[1]); a, b = frames[10].participantFrames, frames[15].participantFrames; out = []
     for k in range(10):
         p = seat[k]; q = str(p.participantId); items = sorted(bag[p.participantId], reverse=True)[:BAG]
-        out.append([game, k, p.championId, int(p.win), a[q].totalGold, a[q].xp, b[q].totalGold, b[q].xp, a[q].minionsKilled + a[q].jungleMinionsKilled, fell[p.participantId], *items, *[0] * (BAG - len(items))])
+        out.append([game, k, p.championId, int(p.win), a[q].totalGold, a[q].xp, b[q].totalGold, b[q].xp, a[q].minionsKilled + a[q].jungleMinionsKilled, fell[p.participantId], patch, *items, *[0] * (BAG - len(items))])
     return out
 
 def work(q, n, out):

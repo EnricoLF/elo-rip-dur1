@@ -14,6 +14,8 @@ quando le partite sono poche. La prova usa il 20% di partite piu' recenti.
 """
 import sys, os, json, numpy as np, multiprocessing as mp
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import patch as era
 ROLES = ["top", "jungle", "mid", "adc", "support"]
 LANE, TEAM, PAIR = 20, 60, 60   # partite "di prudenza" per ogni effetto
 RARE = 0.1                      # si consiglia solo cio' che sceglie almeno uno su dieci
@@ -29,15 +31,17 @@ class Role:
         self.champ = np.unique(np.r_[self.me, self.foe.ravel()]); cx = np.full(1200, -1); cx[self.champ] = np.arange(len(self.champ)); self.N = len(self.champ)
         self.its = np.unique(self.item); ix = np.full(10000, -1); ix[self.its] = np.arange(len(self.its)); self.I = len(self.its); self.I2 = 2 * self.I
         self.cell_champ = np.zeros(self.C, int); self.cell_champ[self.ci] = cx[self.me]; self.foe = cx[self.foe]; self.opp = self.foe[:, R]; self.it = ix[self.item]
+        # Le quote cambiano a ogni patch: ogni acquisto si confronta con quelle della sua (vedi patch.py).
+        self.patch = g("patch").astype(int); self.every = np.unique(D["patch"]).astype(int); self.now = len(self.every) - 1; self.cp = self.ci + self.C * np.searchsorted(self.every, self.patch)
         # Il primo oggetto risponde agli avversari in modo diverso da quelli dopo.
         self.late = ((self.slot > 0) & (self.slot < 4)).astype(int); self.il = self.it + self.I * self.late
         self.others = [s for s in range(5) if s != R]
 
     # ---------- scelta ----------
+    def shares(self, r): return era.track(self.ci[r], self.it[r], self.patch[r], self.every, self.C, self.I)
     def options(self, r):
-        n = np.bincount(self.ci[r], minlength=self.C); key, cnt = np.unique(self.ci[r] * self.I + self.it[r], return_counts=True); c, i = key // self.I, key % self.I; sh = cnt / n[c]
-        ok = (sh >= .03) & (n[c] >= 100); c, i, sh = c[ok], i[ok], sh[ok]; o = np.lexsort((-sh, c)); c, i, sh = c[o], i[o], sh[o]
-        pos = np.arange(len(c)) - np.searchsorted(c, c); f = pos < 12; opt, lsh = np.full((self.C, 12), -1), np.full((self.C, 12), -50.); opt[c[f], pos[f]] = i[f]; lsh[c[f], pos[f]] = np.log(sh[f])
+        n = np.bincount(self.ci[r], minlength=self.C); S = self.shares(r).reshape(-1, self.I); S[np.tile(n, len(self.every)) < 100] = 0; c, i = np.nonzero(S >= .03); sh = S[c, i]; o = np.lexsort((-sh, c)); c, i, sh = c[o], i[o], sh[o]
+        pos = np.arange(len(c)) - np.searchsorted(c, c); f = pos < 12; opt, lsh = np.full((len(S), 12), -1), np.full((len(S), 12), -50.); opt[c[f], pos[f]] = i[f]; lsh[c[f], pos[f]] = np.log(sh[f])
         return opt, lsh
     def prefs(self, r):
         il, z = self.il[r], self.Zw[r]; n = np.maximum(np.bincount(il, minlength=self.I2), 1); out = np.zeros((self.I2, 5))
@@ -45,7 +49,7 @@ class Role:
             mu = np.bincount(il, z[:, k], self.I2) / n; va = np.bincount(il, z[:, k] ** 2, self.I2) / n - mu ** 2; ok = n >= 1500; out[ok, k] = mu[ok] / va[ok]
         return out
     def logits(self, M, q, full=True):
-        c = self.ci[q]; op = M["opt"][c]; o2 = np.where(op < 0, 0, op) + self.I * self.late[q][:, None]; L = M["lsh"][c] + np.einsum("ij,ikj->ik", self.Zw[q], M["pref"][o2])
+        c = self.ci[q]; op = M["opt"][self.cp[q]]; o2 = np.where(op < 0, 0, op) + self.I * self.late[q][:, None]; L = M["lsh"][self.cp[q]] + np.einsum("ij,ikj->ik", self.Zw[q], M["pref"][o2])
         if full:
             L = L + M["lane"][o2, self.opp[q][:, None]] + M["pair"][self.cell_champ[c][:, None], self.opp[q][:, None], o2]
             for s in self.others: L += M["team"][o2, self.foe[q, s][:, None]]
@@ -76,7 +80,7 @@ class Role:
             A = np.c_[np.ones(len(q)), z[q]]; H = np.linalg.inv(A.T @ A + 1e-6 * np.eye(6)); slope[il[q[0]]] = (H @ (A.T @ y[q]))[1:]; err[il[q[0]]] = np.sqrt(np.diag(H)[1:]) * y.std()
         ok = err[:, 0] < 1
         for k in range(5): t2 = max(0, (slope[ok, k] ** 2 - err[ok, k] ** 2).mean()); slope[ok, k] *= t2 / (t2 + err[ok, k] ** 2)
-        key = ci * I + it; cnt = np.bincount(key, minlength=C * I).reshape(C, I); eff = np.bincount(key, y, C * I).reshape(C, I) / np.maximum(cnt, 1); tot = cnt.sum(1, keepdims=True); sh = cnt / np.maximum(tot, 1)
+        key = ci * I + it; cnt = np.bincount(key, minlength=C * I).reshape(C, I); eff = np.bincount(key, y, C * I).reshape(C, I) / np.maximum(cnt, 1); tot = cnt.sum(1, keepdims=True); sh = self.shares(r)[self.now]
         big = (cnt >= 40) & (sh >= .03); lg = np.log(np.maximum(sh, 1e-9)); w = cnt * big; L = lg - ((w * lg).sum(1) / np.maximum(w.sum(1), 1))[:, None]; kappa = (w * L * eff).sum() / (w * L * L).sum()
         v = y.var() * np.maximum(1 / np.maximum(cnt, 1) - 1 / np.maximum(tot, 1), 1e-9); dev = eff - kappa * L; t2 = spread(dev[big], v[big], .001); base = kappa * L + dev * t2 / (t2 + v)
         # Prima si toglie quanto vale ogni nemico, chiunque compri cosa; poi il matchup in se'.

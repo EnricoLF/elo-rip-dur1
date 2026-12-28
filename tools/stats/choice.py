@@ -63,7 +63,7 @@ def work(job):
         for q in D.blocks(judge):
             op, o2, L = D.logits(M, q); hit = op == D.it[q][:, None]; ok = hit.any(1); q, op, o2, L, hit = q[ok], op[ok], o2[ok], L[ok], hit[ok]; none = op < 0; c = D.ci[q]
             s = M["base"][c[:, None], np.where(none, 0, op)] + np.einsum("ij,ikj->ik", D.Zw[q], M["slope"][o2]) + M["ylane"][o2, D.opp[q][:, None]] + sum(M["yteam"][o2, D.foe[q, x][:, None]] for x in D.others)
-            parts[name].append(dict(ids=np.where(none, 0, D.its[np.where(none, 0, op)]).astype(np.int16), p=np.where(none, 0, m.soft(L)).astype(np.float32), b=np.where(none, 0, np.exp(M["lsh"][c])).astype(np.float32), s=np.where(none, 0, 100 * s).astype(np.float32),
+            parts[name].append(dict(ids=np.where(none, 0, D.its[np.where(none, 0, op)]).astype(np.int16), p=np.where(none, 0, m.soft(L)).astype(np.float32), b=np.where(none, 0, np.exp(M["lsh"][D.cp[q]])).astype(np.float32), s=np.where(none, 0, 100 * s).astype(np.float32),
                                     a=hit.argmax(1).astype(np.int8), y=(100 * D.rest[q] - mean[c]).astype(np.float32), lane=(lane[q] - mlane[c]).astype(np.float32), game=D.G[q], row=q))
         del M
     out = {}

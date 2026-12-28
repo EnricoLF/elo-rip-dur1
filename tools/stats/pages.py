@@ -12,6 +12,8 @@ e' sempre una che si gioca davvero.
 import sys, os, json, pickle, numpy as np
 from collections import Counter, defaultdict
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import patch as era
 ROLES = ["top", "jungle", "mid", "adc", "support"]
 bag, trees, spells, champs = pickle.load(open(sys.argv[1], "rb")), *(json.load(open(f)) for f in sys.argv[2:5])
 name = {int(v["key"]): k for k, v in champs["data"].items()}
@@ -19,7 +21,16 @@ SHARDS = {5008: "Forza adattiva", 5005: "Velocità d'attacco", 5007: "Velocità 
 runes = {r["id"]: r["name"] for t in trees for s in t["slots"] for r in s["runes"]}
 row = {r["id"]: i for t in trees for i, s in enumerate(t["slots"]) for r in s["runes"]}
 styles = {t["id"]: t["name"] for t in trees}
-ENOUGH, RARE = 400, 0.08   # partite minime per ruolo; sotto questa quota un'alternativa non si mostra
+ENOUGH, FEW, RARE = 400, 50, 0.08   # partite minime per ruolo, in tutto e contando meno le vecchie; sotto questa quota un'alternativa non si mostra
+
+every = sorted({p for c in bag["runes"].values() for p, *_ in c})
+def recent(counter):
+    """{ (scelta, vinta): quante }, con le partite delle patch vecchie che contano meno (vedi patch.py)."""
+    total = np.zeros((len(every), 1)); out = Counter()
+    for (p, *_), n in counter.items(): total[every.index(p)] += n
+    w = dict(zip(every, era.weights(total, every)[:, 0]))
+    for (p, a, won), n in counter.items(): out[(a, won)] += n * w[p]
+    return out
 
 def pick(rows, key, need=None):
     """La scelta piu' comune tra le righe rimaste, e quelle che la contengono."""
@@ -40,11 +51,12 @@ def page(rows, mean):
     return n, (w + 400 * mean) / (n + 400), out
 
 def sheet(k):
-    c = bag["runes"][k]; full = defaultdict(lambda: [0, 0])
+    if sum(bag["runes"][k].values()) < ENOUGH: return None
+    c = recent(bag["runes"][k]); full = defaultdict(lambda: [0, 0])
     for (p, w), n in c.items(): full[p][0] += n; full[p][1] += n * w
     rows = [(p, n, w) for p, (n, w) in full.items() if all(r in runes for r in p[1:5] + p[6:8]) and all(s in SHARDS for s in p[8:11])]
     n = sum(r[1] for r in rows)
-    if n < ENOUGH: return None
+    if n < FEW: return None
     mean = sum(r[2] for r in rows) / n
     kinds = defaultdict(list)
     for r in rows: kinds[(r[0][0], r[0][1], r[0][5])].append(r)
@@ -55,14 +67,14 @@ def sheet(k):
     other = next((m for m in rest if m[3][1] != first[3][1]), rest[0] if rest else None)
     pages = [[key[0], key[1], *run[:3], key[2], *run[3:], round(100 * g / n), round(100 * wr, 1)] for g, wr, run, key in [first] + ([other] if other else [])]
     # Senza guardare com'e' finita: qui conta solo quanto si usa.
-    def common(counter, most, least, won=True):
+    def common(counter, most, least):
         t = Counter()
-        for key, m in counter.items(): t[key[0] if won else key] += m
+        for (a, _), m in recent(counter).items(): t[a] += m
         s = sum(t.values()) or 1
         return [[list(a), round(100 * m / s)] for a, m in t.most_common(most) if m / s >= least]
     sp = common(bag["spells"][k], 2, RARE)
-    order = common(bag["skills"][k], 1, 0); start = common(bag["opening"][k], 1, 0, won=False)
-    return dict(n=n, wr=round(100 * mean, 1), p=pages, s=[[*a, q] for a, q in sp], k=[*order[0][0], order[0][1]] if order else 0, o=start[0][0] if start else 0)
+    order = common(bag["skills"][k], 1, 0); start = common(bag["opening"][k], 1, 0)
+    return dict(n=sum(bag["runes"][k].values()), wr=round(100 * mean, 1), p=pages, s=[[*a, q] for a, q in sp], k=[*order[0][0], order[0][1]] if order else 0, o=start[0][0] if start else 0)
 
 data = defaultdict(dict)
 for k in sorted(bag["runes"]):

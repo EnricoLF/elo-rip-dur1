@@ -53,6 +53,7 @@ def one(line, bag):
     if len({(p.teamId, p.teamPosition) for p in ps}) != 10 or any(p.teamPosition not in POS for p in ps): return
     bag.games += 1
     test = int(int(d.match.metadata.matchId.split("_")[1]) % 10 == 0)
+    v = i.gameVersion.split("."); patch = int(v[0]) * 100 + int(v[1])
     points = defaultdict(lambda: [0] * 5); order = defaultdict(list); first = defaultdict(list); died = defaultdict(list)
     for f in d.timeline.info.frames:
         for e in f.events:
@@ -67,11 +68,11 @@ def one(line, bag):
         if len(st) == 2 and len(st[0].selections) == 4 and len(st[1].selections) == 2:
             t = p.perks.statPerks
             page = (st[0].style, *(x.perk for x in st[0].selections), st[1].style, *sorted(x.perk for x in st[1].selections), t.offense, t.flex, t.defense)
-            bag.runes[k][(page, w)] += 1
-        bag.spells[k][(tuple(sorted((p.summoner1Id, p.summoner2Id))), w)] += 1
+            bag.runes[k][(patch, page, w)] += 1
+        bag.spells[k][(patch, tuple(sorted((p.summoner1Id, p.summoner2Id))), w)] += 1
         o = order[p.participantId]
-        if len(o) >= 2: bag.skills[k][((o[0], o[1]), w)] += 1
-        if len(first[p.participantId]) == 3: bag.opening[k][tuple(first[p.participantId])] += 1
+        if len(o) >= 2: bag.skills[k][(patch, (o[0], o[1]), w)] += 1
+        if len(first[p.participantId]) == 3: bag.opening[k][(patch, tuple(first[p.participantId]), w)] += 1
         if p.teamPosition != "JUNGLE": continue
         side = 0 if p.teamId == 100 else 1; was = None; q = str(p.participantId); dead = died[p.participantId]
         for f in d.timeline.info.frames[2:]:

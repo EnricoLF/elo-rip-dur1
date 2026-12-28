@@ -12,6 +12,8 @@ rispetto a chi in quel punto, con lo stesso campione, ha comprato altro.
 import sys, os, json, glob, numpy as np
 from collections import defaultdict
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import patch as era
 ROLES = ["top", "jungle", "mid", "adc", "support"]
 folder, itemfile, proffile = sys.argv[1:4]
 limit = int(sys.argv[4]) if len(sys.argv) > 4 else None
@@ -74,9 +76,10 @@ cells, ci = np.unique(cell, return_inverse=True); size = np.bincount(ci)
 within = lambda v: v - (np.bincount(ci, v) / size)[ci]
 
 # ---------- la squadra che si ha davanti ----------
-T = P[champs.reshape(-1, 2, 5), np.arange(5)][G, 1 - side]
+T = P[champs.reshape(-1, 2, 5), np.arange(5)]
 CTX = ["phys", "tanks", "heal", "dive", "cc"]
-X = np.stack([(T[:, :, 0] * T[:, :, 1]).sum(1) / T[:, :, 1].sum(1), T[:, :, 2].sum(1), T[:, :, 3].sum(1), T[:, :, 4].sum(1), T[:, :, 5].sum(1)], 1)
+# Prima squadra per squadra, poi per acquisto: gli acquisti sono milioni.
+X = np.stack([(T[..., 0] * T[..., 1]).sum(2) / T[..., 1].sum(2), T[..., 2].sum(2), T[..., 3].sum(2), T[..., 4].sum(2), T[..., 5].sum(2)], 2)[G, 1 - side]
 mean, sd = X.mean(0), X.std(0); Z = (X - mean) / sd
 Zw = np.stack([within(Z[:, c]) for c in range(len(CTX))], 1)
 
@@ -87,8 +90,9 @@ gap5[on] = gold[f5[on], seat[on]] - gold[f5[on], (seat[on] + 5) % 10]
 # Gli stessi acquisti servono a matchups.py e a choice.py.
 np.savez(folder + "/acquisti.npz", G=G.astype(np.int32), t=head[G, 0], role=role.astype(np.int8), slot=slot.astype(np.int8), me=me.astype(np.int16), item=item.astype(np.int16),
          rest=rest.astype(np.float32), Z=Z.astype(np.float32), foe=champs.reshape(-1, 2, 5)[G, 1 - side].astype(np.int16), cell=ci.astype(np.int32),
-         seat=seat.astype(np.int8), when=when.astype(np.float32), gap=gap, gap5=gap5)
+         seat=seat.astype(np.int8), when=when.astype(np.float32), gap=gap, gap5=gap5, patch=head[G, 1].astype(np.int16))
 
+every = np.unique(head[:, 1]); its, it = np.unique(item, return_inverse=True)
 def learn(use):
     """Effetti da un sottoinsieme di acquisti. Restituisce anche come usarli."""
     r = rest[use]; c, i, z = ci[use], item[use], Zw[use]
@@ -109,8 +113,10 @@ def learn(use):
         t2 = max(0, (slope[have, c_] ** 2 - err[have, c_] ** 2).mean()); slope[have, c_] *= t2 / (t2 + err[have, c_] ** 2 + 1e-12)
     # Per campione, ruolo e posto: resa di ogni oggetto, tirata verso cio' che dice la scelta.
     key = c.astype(np.int64) * 10000 + i; u, k, cnt = np.unique(key, return_inverse=True, return_counts=True)
-    eff = np.bincount(k, y) / cnt; uc, ui = u // 10000, u % 10000; share = cnt / np.bincount(c, minlength=len(cells))[uc]
-    big = cnt >= 40; lg = np.log(share); wt = cnt * big * (share >= 0.03)
+    eff = np.bincount(k, y) / cnt; uc, ui = u // 10000, u % 10000
+    # Quanto si compra adesso: le patch vecchie contano meno. Quanto rende, da tutte.
+    share = era.track(c, it[use], head[G[use], 1], every, len(cells), len(its))[-1][uc, np.searchsorted(its, ui)].astype(float)
+    big = cnt >= 40; lg = np.log(np.maximum(share, 1e-9)); wt = cnt * big * (share >= 0.03)
     lc = np.bincount(uc, wt * lg, len(cells)) / np.maximum(np.bincount(uc, wt, len(cells)), 1)
     L = lg - lc[uc]; kappa = (wt * L * eff).sum() / (wt * L * L).sum()
     # La media della cella contiene anche l'oggetto stesso: l'errore e' piu' piccolo.
