@@ -10,6 +10,7 @@
   const K = window.EloCoach;
   const R = window.EloRecall;
   const SHOP = window.EloShop;
+  const COUNTER = window.EloCounter;
   const EYE = window.EloSight;
   const L = window.EloBoard;
   const OVER = window.EloOverlay;
@@ -168,16 +169,20 @@
     const draft = us && them ? odds(us.team, them.team) : null;
     const chance = O.now(L, g, draft ? draft.z + draft.team.e : 0).p;
     // Una partita nuova riparte da zero: gli avvistamenti di prima non valgono.
-    if (lastGame && g.time < lastGame.time - 30) mark = null;
+    if (lastGame && g.time < lastGame.time - 30) { mark = null; aims.clear(); }
     const diff = g.rift ? OVER.total(g.us) - OVER.total(g.them) : 0;
     if (g.rift && !g.result) GOLD.feed(gold, g.time, diff);
     lastGame = { time: g.time, at: Date.now() };
-    const foes = g.them.players.filter((p) => p.id).map((p) => ({ id: p.id, role: p.role, items: p.items, dmg: champs.get(p.id)?.dmg }));
-    const buys = new Map(g.us.players.filter((p) => p.id).map((p) => [p.id, SHOP.next({ id: p.id, role: p.role, items: p.items, minute: g.time / 60, foes })]));
+    const foes = g.them.players.filter((p) => p.id).map((p) => ({ id: p.id, role: p.role, items: p.items, level: p.level, dmg: champs.get(p.id)?.dmg }));
+    const facing = COUNTER.sheet(SHOP.threat(foes, g.time / 60).seen, { role: g.me?.role, phys: champs.get(g.me?.id)?.dmg === "P" ? 0 : 1 });
+    const buys = new Map(g.us.players.filter((p) => p.id).map((p) => [p.id, aim(p.id, SHOP.next({ id: p.id, role: p.role, items: p.items, minute: g.time / 60, foes, keep: aims.get(p.id)?.goal }), g.time)]));
     if (EYE) EYE.game(demo ? null : g);
     const jungle = K.hunt(g, sighted(g));
     const soon = g.next ? Math.min(...[g.next.dragon, g.next.baron].map((t) => t - g.time).filter((t) => t > 0)) : Infinity;
-    const trip = g.me?.id ? SHOP.trip({ ...g.me, minute: g.time / 60, foes, soon }) : null;
+    // L'obiettivo e' gia' quello deciso qui sopra; se e' appena cambiato si dice perche'.
+    const mine = aims.get(g.me?.id);
+    const trip = g.me?.id ? SHOP.trip({ ...g.me, minute: g.time / 60, foes, soon, keep: mine?.goal }) : null;
+    const note = mine?.note && g.time - mine.at < 180 ? mine.note : "";
     const { state: lead, tips: raws } = K.advise(g, us, them, chance, { stake: L.stake, jungle, trip });
     // Le cose che sbagli piu' spesso, e i consigli che hai bocciato, cambiano l'ordine.
     const tips = demo ? raws : HABITS.order(raws, REVIEW.habits(), REVIEW.past());
@@ -213,7 +218,7 @@
       question ? el("div", { className: "choose" }, ...question.map(([text, act]) => el("button", { type: "button", className: "ghost", textContent: text, onclick: act }))) : "",
       g.result ? (!demo && REVIEW.panel()) || "" : el("div", { className: "glance" },
         el("ul", { className: "tips" }, ...tips.map(card)),
-        purchase(g, buys, trip),
+        purchase(g, buys, trip, note, facing),
         jungle ? tracker(jungle) : g.rift && EYE?.can && linked && !demo ? el("div", { className: "tracker" }, el("h3", { textContent: "Minimappa" }), EYE.panel) : ""),
       g.result ? "" : el("div", { className: "sides deck" }, VOICE.panel, flow(g, story)),
       el("div", { className: "match" }, g.result ? "" : mates(g, buys),
@@ -224,8 +229,9 @@
     if (!g.result && first) speak(first);
     // Alla squadra solo quello che si sa dal tabellone: ne' minimappa ne' cose di uno solo.
     if (!g.result && !demo && bot && aloud) toTeam(K.advise(g, us, them, chance, { stake: L.stake, jungle: K.hunt(g), trip: null }).tips);
-    glassText = () => [OVER.blocks({ g, tips, trip, jungler: jungle && { name: jungle.p.name, text: nearby(jungle), seen: !!jungle.spot?.eye && !!EYE.now() },
-      line: GOLD.line(gold), foes: PEOPLE.headline(), plan: opened, answer: VOICE.block() }), OVER.tags(OVER.board(g), ALIGN.fit())];
+    const others = g.us.players.filter((p) => p.id && p.id !== g.me?.id).map((p) => ({ id: p.id, best: buys.get(p.id)?.next[0] }));
+    glassText = () => [OVER.blocks({ g, tips, trip, note, jungler: jungle && { name: jungle.p.name, text: nearby(jungle), seen: !!jungle.spot?.eye && !!EYE.now(), guess: likely(jungle) },
+      line: GOLD.line(gold), chance, foes: [...facing, ...PEOPLE.headline()], mates: others, plan: opened, answer: VOICE.block() }), OVER.tags(OVER.board(g), ALIGN.fit())];
     if (!demo) inGame(...glassText());
   }
   // Cosa scrivere sopra il gioco adesso: si rifa' anche quando risponde solo il coach.
@@ -252,6 +258,14 @@
     return `Adesso è più probabile in ${K.PLACE[jungle.odds.indexOf(top)]}, ${Math.round(top * 100)} per cento.`;
   }
 
+  // L'oggetto a cui punta ognuno: { goal, note, at }. Resta quello finche' non c'e' un motivo.
+  const aims = new Map();
+  function aim(id, plan, time) {
+    const goal = plan?.next[0]?.id;
+    if (goal && aims.get(id)?.goal !== goal) aims.set(id, { goal, note: plan.turn, at: time });
+    return plan;
+  }
+
   const upper = (t) => t[0].toUpperCase() + t.slice(1);
   const pace = (g, p) => {
     const farm = p.role === "support" ? null : SHOP.farm({ id: p.id, role: p.role, cs: p.cs, minute: g.time / 60 });
@@ -259,7 +273,7 @@
   };
 
   // Il tuo prossimo acquisto: cosa, con che oro, e perche' contro questi nemici.
-  function purchase(g, buys, trip) {
+  function purchase(g, buys, trip, note, facing) {
     const p = g.me;
     const b = p && buys.get(p.id);
     if (!b) return "";
@@ -271,20 +285,23 @@
     const f = trip.first;
     if (f) return el("div", { className: "mine" }, ...head,
       el("div", { className: "goal" }, SHOP.item(f.id) ? itemIcon(f.id) : "", el("div", {}, el("b", { textContent: `Parti con ${f.name}` }), el("span", { textContent: f.potions ? `E ${SHOP.sips(f.potions)}, con l'oro che avanza.` : "Costa quasi tutto l'oro che hai." }))),
-      el("p", { className: "fine", textContent: [f.alt && `Oppure ${f.alt.name}.`, `Poi ${best.name}.`].filter(Boolean).join(" ") }));
+      el("ul", { className: "why" }, ...f.why.map((t) => el("li", { textContent: upper(t) + "." }))),
+      el("p", { className: "fine", textContent: [f.alt && `Oppure ${f.alt.name}.`, `Poi ${best.name}.`].filter(Boolean).join(" ") }), about(facing));
     const wait = Math.ceil((best.left - p.gold) / trip.rate);
     const money = trip.whole ? `Hai già l'oro: ti costa ${R.num(best.left)}.` : `Ti mancano ${R.num(best.left - p.gold)} di oro, circa ${wait === 1 ? "un minuto" : wait + " minuti"} a questo ritmo.`;
     // Tornando adesso: come spendere tutto l'oro che c'e'.
     const cart = [...trip.buy.map((i) => ({ id: i, name: SHOP.item(i)[0] })), ...(trip.ward ? [trip.ward] : [])];
     const then = b.after[0];
     // Cosa cambia contro l'avversario di corsia, anche quando non cambia niente.
-    const why = best.shift && !best.why.some((t) => t.startsWith("contro ")) ? [...best.why, best.shift] : best.why;
+    const why = [...(note ? [note] : []), ...SHOP.motives(best)];
     return el("div", { className: "mine" }, ...head,
       el("div", { className: "goal" }, itemIcon(best.id), el("div", {}, el("b", { textContent: best.name }), el("span", { textContent: money }))),
       cart.length ? el("p", { className: "cart" }, el("span", { textContent: "Se torni adesso:" }), ...cart.map((x) => el("span", {}, itemIcon(x.id), x.name)), trip.quick ? el("span", {}, "oppure subito", itemIcon(trip.quick.id), trip.quick.name) : "") : "",
       why.length ? el("ul", { className: "why" }, ...why.map((t) => el("li", { textContent: upper(t) + "." }))) : "",
-      el("p", { className: "fine", textContent: [alt && `Oppure ${alt.name}.`, then && `Poi ${then.name}.`].filter(Boolean).join(" ") }));
+      el("p", { className: "fine", textContent: [alt && `Oppure ${SHOP.option(alt)}.`, b.side && `${SHOP.option(b.side)}.`, then && `Poi ${then.name}.`].filter(Boolean).join(" ") }), about(facing));
   }
+  // Chi avete davanti: di cosa vive, le sue statistiche di adesso, chi fa piu' danni.
+  const about = (facing) => (facing.length ? el("details", { className: "facts" }, el("summary", { textContent: "Chi avete davanti" }), el("ul", {}, ...facing.map((x) => el("li", {}, el("b", { textContent: x.name }), `: ${x.text}.`)))) : "");
 
   // Gli altri quattro, in una riga a testa.
   function mates(g, buys) {

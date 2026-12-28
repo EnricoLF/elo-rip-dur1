@@ -1,6 +1,7 @@
 /*
- * Cosa scrivere nel riquadro sopra il gioco: poche righe, da leggere in un
- * attimo mentre si tiene premuto Tab. Niente DOM.
+ * Cosa scrivere nei riquadri sopra il gioco: tutto quello che la pagina consiglia,
+ * con la cosa piu' importante per prima. Se non ci sta tutto la finestra toglie le
+ * ultime righe (companion/Overlay.cs). Niente DOM.
  */
 (function (root) {
   const node = typeof module !== "undefined";
@@ -73,47 +74,65 @@
     return out;
   }
 
-  // Cosa comprare tornando adesso: l'oggetto a cui si punta, poi i pezzi.
-  function purchase(trip) {
+  const upper = (t) => t[0].toUpperCase() + t.slice(1);
+  const pics = (ids) => ids.map((id) => shelf.get(id)).filter((n) => n !== undefined);
+
+  /*
+   * Cosa comprare tornando adesso: l'oggetto a cui si punta, i pezzi, perche', e cosa
+   * viene dopo. note: perche' l'obiettivo e' cambiato, se e' appena successo.
+   */
+  function purchase(trip, note = "") {
     if (!trip) return null;
     const { goal, whole } = trip;
-    const pics = (ids) => ids.map((id) => shelf.get(id)).filter((n) => n !== undefined);
     const f = trip.first;
     if (f) return { pane: "spesa", tone: "", title: { icons: pics([f.id]), text: `Parti con ${f.name}` }, lines: [
-      f.potions ? `E ${SHOP.sips(f.potions)}` : "", f.alt ? { icons: pics([f.alt.id]), text: `Oppure ${f.alt.name}` } : "",
+      f.potions ? `E ${SHOP.sips(f.potions)}` : "", ...f.why.map((t) => upper(t) + "."), f.alt ? { icons: pics([f.alt.id]), text: `Oppure ${f.alt.name}` } : "",
+      { icons: pics([goal.id]), text: `Poi ${goal.name}` },
     ].filter(Boolean) };
     const names = [...SHOP.names(whole ? trip.buy.slice(1) : trip.buy), ...(trip.ward ? [trip.ward.name] : [])];
     const parts = whole ? trip.buy.slice(1) : trip.buy;
     return { pane: "spesa", tone: "", title: { icons: pics([goal.id]), text: whole ? `Compra ${goal.name}` : `${goal.name}: mancano ${thousands(trip.left - trip.rest)}` }, lines: [
       names.length ? { icons: pics(parts).slice(0, 4), text: `${whole ? "Poi" : "Ora"}: ${names.join(", ")}` } : "",
       trip.quick ? { icons: pics([trip.quick.id]), text: `Oppure subito ${trip.quick.name}` } : "",
-    ].filter(Boolean) };
+      note ? `${note}.` : "",
+      ...SHOP.motives(goal).map((t) => upper(t) + "."),
+      trip.alt ? { icons: pics([trip.alt.id]), text: `In alternativa ${SHOP.option(trip.alt)}` } : "",
+      trip.side ? { icons: pics([trip.side.id]), text: SHOP.option(trip.side) } : "",
+      trip.then ? { icons: pics([trip.then.id]), text: `Dopo: ${trip.then.name}` } : "",
+    ].filter(Boolean).slice(0, 9) };
   }
 
   /*
    * g: partita da coach.js; tips: consigli in ordine di peso; trip: la spesa da
-   * shop.js; jungler: { name, text, seen } da js/live.js, text vuoto se non si sa;
-   * line: il vantaggio in oro nel tempo, da js/gold.js; foes: [{ name, text }], cosa
-   * sapere di chi avete davanti; plan: { title, lines } da js/intel.js; answer: il
-   * blocco del coach, da js/voice.js. Una frase per consiglio, il resto e' nella
-   * pagina. Restituisce i blocchi dall'alto in basso: [{ pane, tone, title, lines }].
+   * shop.js; note: perche' l'obiettivo e' cambiato; jungler: { name, text, seen, guess }
+   * da js/live.js, text vuoto se non si sa; line: il vantaggio in oro nel tempo, da
+   * js/gold.js; chance: le vittorie da qui, da 0 a 1; foes: [{ name, text }], cosa
+   * sapere di chi avete davanti (da js/counter.js e da js/people.js); mates: [{ id, best }], cosa comprano gli altri; plan:
+   * { title, lines } da js/intel.js; answer: il blocco del coach, da js/voice.js.
+   * I primi due consigli hanno tutti i dettagli, gli altri una frase sola.
+   * Restituisce i blocchi dall'alto in basso: [{ pane, tone, title, lines }].
    */
-  const EARLY = 100;      // dopo questi secondi il piano ha detto quello che doveva
-  function blocks({ g = null, tips = [], trip = null, jungler = null, line = [], foes = [], plan = null, answer = null }) {
+  const EARLY = 100;      // dopo questi secondi del piano restano solo le abilita'
+  const FULL = 2;         // quanti consigli si scrivono per intero
+  function blocks({ g = null, tips = [], trip = null, note = "", jungler = null, line = [], chance = null, foes = [], mates = [], plan = null, answer = null }) {
     const out = [];
     if (g?.result) return out;
     if (plan && (!g || g.time < EARLY)) out.push({ pane: "piano", tone: "", title: plan.title, lines: plan.lines });
+    else if (plan?.skills) out.push({ pane: "piano", tone: "", title: plan.skills, lines: [] });
     if (g) {
-      // L'acquisto ha il suo blocco. Il recall c'e' sempre, anche se non e' tra i primi due.
+      // L'acquisto ha il suo blocco. Il recall sta sempre tra i primi due.
       const list = tips.filter((t) => !/^(buy|part)-/.test(t.id));
-      const two = [list[0], list.slice(1).find((t) => /^back-/.test(t.id)) || list[1]].filter(Boolean);
-      out.push(...two.map((t, i) => ({ pane: "consigli", tone: i ? "" : "first", title: t.brief || t.title, lines: [] })));
-      const buy = purchase(trip);
+      const back = list.findIndex((t) => /^back-/.test(t.id));
+      if (back > 1) list.splice(1, 0, ...list.splice(back, 1));
+      out.push(...list.map((t, i) => ({ pane: "consigli", tone: i ? "" : "first", title: i < FULL ? t.title : t.brief || t.title, lines: i < FULL ? t.options.map((o) => `• ${o}`) : [] })));
+      const buy = purchase(trip, note);
       if (buy) out.push(buy);
-      // Se il jungler e' gia' in uno dei due consigli non serve ripeterlo.
-      if (jungler?.text && !two.some((t) => /^jg-/.test(t.id))) out.push({ pane: "jungler", tone: jungler.seen ? "alert" : "", title: `${jungler.name}: ${jungler.text}`, lines: [] });
+      // Se il jungler e' gia' in un consiglio non serve ripeterlo.
+      if (jungler?.text && !list.some((t) => /^jg-/.test(t.id))) out.push({ pane: "jungler", tone: jungler.seen ? "alert" : "", title: `${jungler.name}: ${jungler.text}`, lines: jungler.guess ? [jungler.guess] : [] });
       const n = line.at(-1) || 0;
-      if (g.time >= 180 && line.length > 2) out.push({ pane: "oro", tone: "", title: Math.abs(n) < 100 ? "Oro in oggetti: pari" : `${n > 0 ? "Avanti" : "Indietro"} di ${thousands(n)} in oggetti`, lines: [{ graph: line }] });
+      if (g.time >= 180 && line.length > 2) out.push({ pane: "oro", tone: "", title: Math.abs(n) < 100 ? "Oro in oggetti: pari" : `${n > 0 ? "Avanti" : "Indietro"} di ${thousands(n)} in oggetti`, lines: [{ graph: line }, chance === null ? "" : `${Math.round(chance * 100)}% di vittorie da una situazione così`].filter(Boolean) });
+      const buys = mates.filter((m) => m.best);
+      if (buys.length) out.push({ pane: "squadra", tone: "", title: "Cosa comprano gli altri", lines: buys.map(({ id, best }) => ({ icons: [...(face(id) === null ? [] : [1000 + face(id)]), ...pics([best.id])], text: best.name })) });
     }
     if (foes.length) out.push({ pane: "nemici", tone: "", title: "Chi avete davanti", lines: foes.map((f) => `${f.name}: ${f.text[0].toLowerCase()}${f.text.slice(1)}`) });
     if (answer) out.push(answer);

@@ -10,14 +10,16 @@
   const H = window.EloHeat;
   const KEEP = "elo-riquadri";
 
-  // id, nome, quando si vede (0 mai, 1 con Tab, 2 sempre), e il posto se non e' in fila a sinistra.
+  // id, nome, quando si vede (0 mai, 1 con Tab, 2 sempre) e in quale fila: 0 a sinistra, 1 a destra.
   const PANES = [
-    ["consigli", "Consigli", 1], ["spesa", "Cosa comprare", 1], ["jungler", "Il loro jungler", 1], ["risposta", "Risposta del coach", 2],
-    ["piano", "Piano della partita", 1], ["oro", "Vantaggio in oro", 1, 590, 150], ["nemici", "Chi avete davanti", 1, 590, 330],
+    ["consigli", "Consigli", 1, 0], ["spesa", "Cosa comprare", 1, 0], ["risposta", "Risposta del coach", 2, 0], ["piano", "Piano della partita", 1, 0],
+    ["jungler", "Il loro jungler", 1, 1], ["oro", "Vantaggio in oro", 1, 1], ["nemici", "Chi avete davanti", 1, 1], ["squadra", "Cosa comprano gli altri", 1, 1],
   ];
+  // Dove stavano due riquadri quando la fila a destra non c'era: chi non li ha toccati passa in fila.
+  const OLD = { oro: 150, nemici: 330 };
   const fresh = () => ({
     key: 46,
-    panes: Object.fromEntries(PANES.map(([id, , mode, x, y]) => [id, { mode, moved: x !== undefined, x: x || 0, y: y || 0, w: 356 }])),
+    panes: Object.fromEntries(PANES.map(([id, , mode, side]) => [id, { mode, moved: false, x: side, y: 0, w: 356 }])),
     on: { danger: true, roam: true, jungle: true, icon: true, frame: true, edge: true, sound: false, voice: true, heat: false }, force: 100,
   });
   let cfg = fresh();
@@ -28,7 +30,7 @@
       cfg.key = whole(old.key, 0, 255, cfg.key);
       cfg.force = whole(old.force, 50, 400, cfg.force);
       for (const k of Object.keys(cfg.on)) if (typeof old.on?.[k] === "boolean") cfg.on[k] = old.on[k];
-      for (const [id, p] of Object.entries(cfg.panes)) { const o = old.panes?.[id]; if (o) cfg.panes[id] = { mode: whole(o.mode, 0, 2, p.mode), moved: !!o.moved, x: whole(o.x, -4000, 4000, 0), y: whole(o.y, -200, 2000, 0), w: whole(o.w, 200, 800, 356) }; }
+      for (const [id, p] of Object.entries(cfg.panes)) { const o = old.panes?.[id]; const moved = !!o?.moved && !(o.x === 590 && o.y === OLD[id]); if (o) cfg.panes[id] = { mode: whole(o.mode, 0, 2, p.mode), moved, x: moved ? whole(o.x, -4000, 4000, 0) : p.x, y: moved ? whole(o.y, -200, 2000, 0) : 0, w: whole(o.w, 200, 800, 356) }; }
     }
   } catch { /* si parte dalle scelte normali */ }
   let hooks = { setup() {}, map() {}, deed() {} };
@@ -178,7 +180,7 @@
     // Quello che si fa sopra il gioco: "posto consigli 1 -900 150 356", "modo oro 2".
     deed(text) {
       const [what, id, ...n] = text.split(" ");
-      if (what === "posto" && cfg.panes[id]) { const [moved, x, y, w] = n.map(Number); Object.assign(cfg.panes[id], { moved: !!moved, x, y, w }); store(); }
+      if (what === "posto" && cfg.panes[id]) { const [moved, x, y, w] = n.map(Number); Object.assign(cfg.panes[id], moved ? { moved: true, x, y, w } : { w }); store(); }
       if (what === "modo" && cfg.panes[id]) { cfg.panes[id].mode = +n[0]; store(); draw(); }
       if (what === "fatto") hooks.setup(setup());
     },

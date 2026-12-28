@@ -39,7 +39,7 @@
   function buy({ g, trip }) {
     if (!g.me || !trip?.goal) return "Hai già tutto, oppure non ho abbastanza partite di questo campione.";
     const { goal, first } = trip;
-    if (first) return `Parti con ${first.name}${first.potions ? ` e ${SHOP.sips(first.potions)}` : ""}.${first.alt ? ` Va bene anche ${first.alt.name}.` : ""} Poi punta a ${goal.name}.`;
+    if (first) return `Parti con ${first.name}${first.potions ? ` e ${SHOP.sips(first.potions)}` : ""}.${first.alt ? ` Va bene anche ${first.alt.name}.` : ""} ${first.why[0][0].toUpperCase()}${first.why[0].slice(1)}. Poi punta a ${goal.name}.`;
     if (trip.whole) return `Puoi finire ${goal.name}: ti costa ${num(goal.left)} e hai ${num(g.me.gold)}.${goal.why[0] ? ` Perché: ${goal.why[0]}.` : ""}`;
     const names = SHOP.names(trip.buy);
     return `Punta a ${goal.name}. ${names.length ? `Se torni adesso prendi ${join(names)}, poi mancano ${num(trip.left - trip.rest)}.` : `Mancano ${num(goal.left - g.me.gold)} di oro.`}`;

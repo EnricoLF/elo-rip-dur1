@@ -38,7 +38,7 @@ export function encode(blocks, tags = []) {
     return text && icons.length ? `${icons}\u001d${text}` : text;
   };
   const out = list(blocks).slice(0, 16).filter((b) => b && mark(b.title))
-    .map((b) => [`${word(b.pane) || "consigli"}/${word(b.tone)}`, mark(b.title), ...list(b.lines).slice(0, 8).map(mark).filter(Boolean)].join("\u001f"));
+    .map((b) => [`${word(b.pane) || "consigli"}/${word(b.tone)}`, mark(b.title), ...list(b.lines).slice(0, 9).map(mark).filter(Boolean)].join("\u001f"));
   const good = (t) => t && [t.x, t.y, t.w, t.h, t.size, t.ink].every((n) => between(n, -4000, 4000)) && t.w > 0 && t.w <= 600 && t.h > 0 && t.h <= 200 && t.size > 0 && t.size <= 100 && clean(t.text);
   const labels = list(tags).filter(good).slice(0, 20).map((t) => `${[t.x, t.y, t.w, t.h, t.size, t.ink, between(t.icon, 0, 999) ? t.icon : -1]}\u001d${clean(t.text, 14)}`);
   if (labels.length) out.push(["tags", ...labels].join("\u001f"));

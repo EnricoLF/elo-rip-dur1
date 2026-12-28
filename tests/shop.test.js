@@ -40,9 +40,6 @@ test("l'avversario di corsia e gli altri nemici cambiano gli acquisti", () => {
   const mix = (top, support = "Leona") => foes(top, "LeeSin", "Ahri", "Caitlyn", support);
   const path = (id, role, f) => S.path({ id, role, foes: f });
   // Stessa squadra, cambia solo chi si ha davanti.
-  const [teemo, fiora] = ["Teemo", "Fiora"].map((x) => path("Darius", "top", mix(x)));
-  assert.notEqual(teemo.start.id, fiora.start.id);
-  assert.match(teemo.start.why[0], /^contro Teemo lo prende il \d+%, di solito il \d+%$/);
   const share = (id, role, f, item) => { const r = S.next({ id, role, items: [], minute: 8, foes: f }); return [...r.next, ...r.after].find((x) => x.id === item)?.share || 0; };
   const swap = (x) => foes("Darius", "LeeSin", x, "Caitlyn", "Leona");
   const zed = S.path({ id: "Ahri", role: "mid", foes: swap("Zed") });
@@ -60,8 +57,10 @@ test("si consiglia solo cio' che i forti comprano davvero contro quei nemici", (
   for (const c of CHAMPIONS) for (const role of c.main) for (const f of [AP, AD]) {
     const r = S.next({ id: c.id, role, items: [], minute: 9, foes: f })?.next[0];
     if (!r) continue;
-    assert.ok(r.odds >= M.meta.rare, `${c.id} ${role} ${r.name} ${r.odds}`);
-    assert.ok(r.why.length <= 3 && r.versus <= 1 && r.usual <= 1);
+    assert.ok(r.why.length >= 1 && r.why.length <= 4 && r.versus <= 1 && r.usual <= 1);
+    // Di base, oppure situazionale con un motivo forte e scritto per primo.
+    if (r.main) assert.ok(r.base >= 0.1, `${c.id} ${role} ${r.name} ${r.base}`);
+    else assert.ok(r.force >= 0.7 && /^situazionale: (?!qui)/.test(r.why[0]), `${c.id} ${role} ${r.name}: ${r.why}`);
     if (/come al solito/.test(r.shift)) assert.ok(Math.abs(r.versus - r.usual) < 0.05);
   }
   assert.equal(M.champs.length, new Set(M.champs).size);
@@ -160,6 +159,69 @@ test("in base, senza niente, si dice con che cosa partire", () => {
   for (const o of [{ items: [3340, 1054, 2003], gold: 0 }, { minute: 2.5 }, { gold: 20000 }, { gold: 300 }]) assert.equal(go(o), null);
   // Per ogni campione, nel suo ruolo, c'e' una partenza che si puo' pagare.
   for (const c of CHAMPIONS) for (const role of [...c.main, ...c.flex]) { const x = go({ id: c.id, role }); assert.ok(x && x.cost + 50 * x.potions <= 500, `${c.id} ${role}`); }
+});
+
+test("la partenza guarda corsia e partita di quel matchup, e dice i numeri", () => {
+  const D = require("../js/starts.js");
+  const go = (id, role, foe) => S.first({ id, role, gold: 500, minute: 0.5, foes: [{ id: foe, role }] });
+  // Lo stesso campione non parte sempre uguale: dipende da chi ha davanti.
+  assert.notEqual(go("Poppy", "top", "Aatrox").id, go("Poppy", "top", "Irelia").id);
+  const f = go("Ambessa", "top", "Teemo");
+  assert.match(f.why[0], /^contro Teemo è avanti al 15' (il |l')\d+%/);
+  assert.match(f.why[1], /partita/);
+  assert.match(f.why[2], /partite di questo matchup/);
+  assert.ok(f.why.length <= 4 && f.lane > 0.3 && f.lane < 0.7 && f.won > 0.3 && f.won < 0.7);
+  // Il primo e' il migliore dei due numeri messi insieme, tra quelli che si usano davvero.
+  const all = S.openings({ id: "Ambessa", role: "top", foes: [{ id: "Teemo", role: "top" }] });
+  assert.ok(all.every((x, i) => (!i || all[i - 1].score >= x.score) && x.share >= 0.14));
+  // Senza sapere chi c'e' davanti si parte come si parte di solito.
+  assert.equal(S.first({ id: "Ambessa", role: "top", gold: 500, minute: 0.5, foes: [] }).foe, undefined);
+  // La tabella: un numero per ognuno dei campioni, per tutti.
+  for (const [role, t] of Object.entries(D.roles)) for (const [id, c] of Object.entries(t)) {
+    assert.ok([c.n, c.lane, c.won, ...c.items.flatMap((x) => x.slice(2))].every((x) => x.length === D.champs.length), `${role} ${id}`);
+    assert.ok(c.items.every(([i]) => S.item(i)));
+  }
+});
+
+test("l'obiettivo resta fermo dopo un acquisto, e se cambia dice perche'", () => {
+  const team = foes("Lillia", "LeeSin", "Ahri", "Jinx", "Leona");
+  const go = (items, keep, more) => S.next({ id: "Ambessa", role: "top", items, minute: 6, foes: team, keep, ...more });
+  const name = (i) => S.item(i)[0];
+  const id = (n) => +Object.keys(B.items).find((i) => name(i) === n);
+  const [volt, hydra, brute, tiamat] = ["Ciclospada voltaica", "Idra profana", "Brutalizzatore", "Tiamat"].map(id);
+  // Il caso visto in gioco: il Brutalizzatore serve a tutti e due.
+  for (const keep of [volt, hydra]) { const r = go([1055, brute], keep); assert.equal(r.next[0].id, keep); assert.equal(r.turn, ""); }
+  // Tiamat invece porta solo a Idra: si cambia, e si dice che cosa e' successo.
+  const r = go([1055, tiamat], volt);
+  assert.equal(r.next[0].id, hydra);
+  assert.match(r.turn, /^Prima era Ciclospada voltaica: ora hai Tiamat, che serve per Idra profana$/);
+  // Comprato l'obiettivo, quello dopo non e' un ripensamento.
+  assert.equal(go([1055, volt], volt).turn, "");
+  // Per tutti: comprando un pezzo dell'obiettivo l'obiettivo resta.
+  for (const c of CHAMPIONS) for (const role of c.main) {
+    const goal = S.next({ id: c.id, role, items: [], minute: 8, foes: team })?.next[0];
+    if (!goal) continue;
+    const cart = S.basket(goal.id, [], 1300);
+    if (cart.whole || !cart.buy.length) continue;
+    const then = S.next({ id: c.id, role, items: cart.bag, minute: 8.2, foes: team, keep: goal.id });
+    assert.ok(then.next[0].id === goal.id || then.turn, `${c.id} ${role}: ${goal.name} -> ${then.next[0].name}`);
+  }
+});
+
+test("un situazionale si dice a parte, oppure passa davanti solo con un motivo forte", () => {
+  const go = (id, role, f, items = [], minute = 15) => S.next({ id, role, items, minute, foes: f });
+  const fed = (l, ids) => l.map((f) => ({ ...f, items: ids[f.id] || [3031], level: 14 }));
+  // Due corazzati veri: il primo oggetto taglia l'armatura, e dice quanta ne hanno.
+  const tanks = fed(foes("Malphite", "Rammus", "Ahri", "Caitlyn", "Leona"), { Malphite: [3068, 3075, 3047], Rammus: [3075, 3110, 3047] });
+  const r = go("Jinx", "adc", tanks, [3031, 3006, 3085], 26);
+  assert.match(r.next[0].why[0], /ha \d+ di armatura/);
+  // Contro chi non si cura e non ha scudi, niente antiferita ne' antiscudo in cima.
+  for (const [id, role] of [["Jinx", "adc"], ["Zed", "mid"], ["Lux", "mid"]]) {
+    const best = go(id, role, foes("Renekton", "Graves", "Zoe", "Ezreal", "Leona")).next[0];
+    assert.ok(best.main || !/Ferita grave|scudi/.test(best.why.join()), `${id}: ${best.name}`);
+  }
+  assert.equal(S.option({ name: "A", main: true, why: ["b"] }), "A");
+  assert.equal(S.option({ name: "A", main: false, why: ["situazionale: b"] }), "A, situazionale: b");
 });
 
 test("i minion si confrontano con chi gioca lo stesso campione", () => {

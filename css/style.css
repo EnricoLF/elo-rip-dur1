@@ -504,6 +504,10 @@ footer p { max-width: 1166px; margin: 0 auto 6px; }
 .why li { position: relative; padding-left: 20px; line-height: 1.35; }
 .why li::before { content: ""; position: absolute; left: 3px; top: .5em; width: 7px; height: 7px; background: var(--gold-2); transform: rotate(45deg); }
 .mine .fine { margin-top: 12px; }
+.facts { margin-top: 8px; color: var(--grey); font-size: 15px; line-height: 1.4; }
+.facts summary { display: flex; align-items: center; min-height: 44px; color: var(--gold-1); cursor: pointer; text-decoration: underline; text-decoration-color: var(--gold-2); text-underline-offset: 4px; }
+.facts ul { display: grid; gap: 5px; }
+.facts b { font-weight: 600; color: var(--ice); }
 .linkchip { display: flex; align-items: center; min-height: 44px; margin-right: auto; padding: 0 14px 0 32px; position: relative; border: 1px solid var(--gold-4); background: none; color: var(--grey); font-size: 15px; }
 .linkchip::before { content: ""; position: absolute; left: 13px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; background: #6b6a64; transform: rotate(45deg); }
 .linkchip.wait::before { background: var(--gold-2); }

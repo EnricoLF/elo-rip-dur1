@@ -23,7 +23,7 @@ const tripOf = (g, more) => SHOP.trip({ ...g.me, minute: g.time / 60, foes: [], 
 
 /* ---------- cosa si legge ---------- */
 
-test("il riquadro dice una frase per consiglio, poi l'acquisto con le icone e il jungler", () => {
+test("i primi consigli per intero, gli altri in una frase, poi l'acquisto con le icone e il jungler", () => {
   const g = read(1);
   const tips = [
     { id: "down-2", title: "Sono in due a terra", options: ["Torre in mid.", "b", "c"], brief: "2 a terra per 18 s: drago o torre" },
@@ -33,26 +33,35 @@ test("il riquadro dice una frase per consiglio, poi l'acquisto con le icone e il
   ];
   const trip = tripOf(g, { gold: 1000, items: [1055, 3006] });
   const out = O.blocks({ g, tips, trip, jungler: { name: "Lee Sin", text: "top, 12 s fa", seen: true } });
-  assert.deepEqual(out[0], { pane: "consigli", tone: "first", title: "2 a terra per 18 s: drago o torre", lines: [] });
-  assert.deepEqual(out[1], { pane: "consigli", tone: "", title: "Drago tra 60 s: spingete mid e bot", lines: [] });
+  assert.deepEqual(out[0], { pane: "consigli", tone: "first", title: "Sono in due a terra", lines: ["• Torre in mid.", "• b", "• c"] });
+  assert.deepEqual(out[1], { pane: "consigli", tone: "", title: "Drago tra 60 secondi", lines: ["• Spingete mid.", "• altro"] });
+  // Dal terzo in poi una frase sola, e nessuno resta fuori.
+  assert.deepEqual(out[2], { pane: "consigli", tone: "", title: "di troppo", lines: [] });
+  const buy = out[3];
   // Ogni oggetto ha la sua icona: il posto nel foglio, nell'ordine di builds.js.
   const shelf = Object.keys(B.items);
-  assert.match(out[2].title.text, new RegExp(`^${trip.goal.name}: mancano [\\d.]+$`));
-  assert.deepEqual(out[2].title.icons.map((n) => shelf[n]), [String(trip.goal.id)]);
-  assert.match(out[2].lines[0].text, /^Ora: /);
-  assert.deepEqual(out[2].lines[0].icons.map((n) => shelf[n]), trip.buy.map(String));
-  assert.deepEqual(out[3], { pane: "jungler", tone: "alert", title: "Lee Sin: top, 12 s fa", lines: [] });
-  assert.equal(out.length, 4);
+  assert.match(buy.title.text, new RegExp(`^${trip.goal.name}: mancano [\\d.]+$`));
+  assert.deepEqual(buy.title.icons.map((n) => shelf[n]), [String(trip.goal.id)]);
+  assert.match(buy.lines[0].text, /^Ora: /);
+  assert.deepEqual(buy.lines[0].icons.map((n) => shelf[n]), trip.buy.map(String));
+  // Perche' proprio quello, l'alternativa e quello che viene dopo: come nella pagina.
+  const said = buy.lines.map((l) => l.text ?? l);
+  for (const w of trip.goal.why) assert.ok(said.some((t) => t.toLowerCase().startsWith(w.toLowerCase())), w);
+  assert.ok(said.some((t) => t.startsWith("In alternativa ")));
+  assert.deepEqual(out[4], { pane: "jungler", tone: "alert", title: "Lee Sin: top, 12 s fa", lines: [] });
+  assert.equal(out.length, 5);
+  // Se l'obiettivo e' appena cambiato, si legge perche'.
+  assert.ok(O.blocks({ g, trip, note: "Prima era X: ora hai Y" })[0].lines.includes("Prima era X: ora hai Y."));
   // Se il jungler e' gia' il primo consiglio non si ripete, e se non si sa dov'e' si tace.
   const once = O.blocks({ g, tips: [{ id: "jg-300", title: "Lee Sin visto in top", options: ["z"] }], jungler: { name: "Lee Sin", text: "t" } });
   assert.deepEqual(once.map((b) => b.title), ["Lee Sin visto in top"]);
   assert.deepEqual(O.blocks({ g, jungler: { name: "Lee Sin", text: "" } }), []);
   // Il recall c'e' anche quando sarebbe il terzo consiglio.
   const back = O.blocks({ g, tips: [tips[0], tips[2], { id: "back-push-1", title: "Recall", options: [], brief: "Recall: pusha forte prima" }] });
-  assert.equal(back[1].title, "Recall: pusha forte prima");
+  assert.equal(back[1].title, "Recall");
 });
 
-test("tutto il riquadro si legge in un attimo: al massimo nove righe", () => {
+test("ogni riquadro resta corto: la spesa al massimo sedici righe, e nessuna persa per strada", () => {
   // Quante righe prende un testo largo quanto il riquadro, in caratteri e con larghezza 34.
   const rows = (v) => Math.ceil(((v.text ?? v).length + 4 * (v.icons?.length || 0)) / 34);
   for (const [i] of frames.entries()) {
@@ -61,7 +70,11 @@ test("tutto il riquadro si legge in un attimo: al massimo nove righe", () => {
       const trip = tripOf(g, { gold, soon: 90 });
       const { tips } = K.advise({ ...g, me: { ...g.me, gold } }, C.analyze(US, champs), C.analyze(THEM, champs), 0.5, { trip, jungle: K.hunt(g) });
       const out = O.blocks({ g, tips, trip, jungler: { name: "Lee Sin", text: "fiume, lato top, 12 s fa" } });
-      assert.ok(out.reduce((n, b) => n + rows(b.title) + b.lines.reduce((m, l) => m + rows(l), 0), 0) <= 9, JSON.stringify(out));
+      const size = {};
+      for (const b of out) size[b.pane] = (size[b.pane] || 0) + rows(b.title) + b.lines.reduce((m, l) => m + rows(l), 0);
+      assert.ok((size.spesa || 0) <= 16 && Math.max(...Object.values(size)) <= 32, JSON.stringify([size, out]));
+      // Quello che si scrive arriva tutto alla finestra: ne' blocchi ne' righe tagliati.
+      assert.ok(out.length <= 16 && out.every((b) => b.lines.length <= 9 && b.lines.every((l) => (l.text ?? l).length <= 220)));
     }
   }
 });

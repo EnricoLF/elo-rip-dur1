@@ -55,13 +55,14 @@
   }
 
   /*
-   * Il piano da leggere nel caricamento e nel primo minuto: { title, lines }, oppure
-   * null. style da comp.analyze(); setup da setup.plan(); focus: la cosa su cui
+   * Il piano da leggere nel caricamento e nel primo minuto: { title, lines, skills },
+   * oppure null. skills e' la riga che serve anche dopo. style da comp.analyze(); setup da setup.plan(); focus: la cosa su cui
    * lavorare, da js/habits.js.
    */
+  const skills = (s) => (s?.max.length ? `Abilità: ${s.max.join(" > ")}` : "");
   function opening({ brief: b = null, style = null, setup = null, focus = "" }) {
-    const lines = [...(b ? b.lines.slice(0, 2) : []), style ? style.line : "", setup?.max.length ? `Abilità: ${setup.max.join(" > ")}${setup.open?.length ? `, primi livelli ${setup.open.join(" ")}` : ""}` : "", focus ? `Oggi: ${focus[0].toLowerCase()}${focus.slice(1)}` : ""].filter(Boolean);
-    return lines.length ? { title: style ? `Piano: ${style.title[0].toLowerCase()}${style.title.slice(1)}` : "Il piano", lines } : null;
+    const lines = [...(b ? b.lines.slice(0, 2) : []), style ? style.line : "", skills(setup) && skills(setup) + (setup.open?.length ? `, primi livelli ${setup.open.join(" ")}` : ""), focus ? `Oggi: ${focus[0].toLowerCase()}${focus.slice(1)}` : ""].filter(Boolean);
+    return lines.length ? { title: style ? `Piano: ${style.title[0].toLowerCase()}${style.title.slice(1)}` : "Il piano", lines, skills: skills(setup) } : null;
   }
 
   const api = { brief, opening };

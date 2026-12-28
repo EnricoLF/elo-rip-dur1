@@ -381,7 +381,7 @@
     const goal = trip?.goal;
     if (goal && !back && min > 3) {
       const names = SHOP.names(trip.buy).join(" e ");
-      const reason = goal.why.length ? `${goal.name}: ${goal.why.join(", ")}.` : "";
+      const reason = goal.why.length ? `${goal.name}: ${goal.why.slice(0, 2).join("; ")}.` : "";
       const soon = g.next ? Math.min(...[g.next.dragon, g.next.baron].map((t) => t - g.time).filter((t) => t > 25)) : Infinity;
       const rush = soon < 110 ? `L'obiettivo nasce tra ${Math.round(soon / 5) * 5} secondi: compra e poi vacci.` : "";
       if (trip.whole) add(g.me.dead ? 79 : rush ? 65 : 57, `buy-${goal.id}`, g.me.dead ? `Compra ${goal.name}` : `Puoi finire ${goal.name}`, [

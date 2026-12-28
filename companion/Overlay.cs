@@ -175,7 +175,8 @@ public class EloOverlay
     class Pulse { public int Kind; public float X, Y; }
 
     // Un riquadro: il suo posto e' in punti di uno schermo alto 1080, con x contato
-    // dal centro. Finche' nessuno lo sposta sta in fila con gli altri, a sinistra.
+    // dal centro. Finche' nessuno lo sposta sta in fila con gli altri: a sinistra se
+    // X vale 0, a destra se vale 1.
     class Pane
     {
         public string Id, Label;
@@ -189,11 +190,19 @@ public class EloOverlay
         public string Look = "";            // com'era l'ultima volta che si e' disegnato
         public Canvas Art;
         public bool Fresh;                  // disegnato, ma non ancora sullo schermo
+        public int Cut, High;               // righe tolte dal fondo per starci, e quanto e' alto
+
+        // Quante righe si possono togliere: i titoli e la prima risposta restano.
+        public int Spare
+        {
+            get { int n = 0; foreach (Block b in Blocks) n += b.Lines.Length; return n; }
+        }
     }
 
     readonly Dictionary<string, Pane> panes = new Dictionary<string, Pane>();
     readonly List<Pane> order = new List<Pane>();
     readonly Glass board = new Glass(), map = new Glass(), edge = new Glass(), help = new Glass();
+    readonly string[] sides = new string[2];    // com'erano le due file, per rifare i conti solo se cambiano
     string[] labels = new string[0];
     bool trial, editing, chord, boardStale, mapStale;
     Rectangle game;
@@ -382,34 +391,85 @@ public class EloOverlay
 
     void Panels(bool on, bool tab)
     {
+        List<Pane>[] rows = new List<Pane>[] { new List<Pane>(), new List<Pane>() };
         // Prima quelli sempre accesi, cosi' premendo Tab non si spostano.
-        int y = (int)(game.Height * 0.14f), low = (int)(game.Height * 0.86f);
         for (int turn = 2; turn >= 0; turn--)
             foreach (Pane p in order)
             {
                 if (p.Mode != turn) continue;
                 bool full = p.Blocks.Count > 0;
                 bool show = on && (trial ? full && p.Id == "prova" : editing ? p.Id != "prova" : full && (p.Mode == 2 || p.Mode == 1 && tab));
-                if (!show) { p.Window.Drop(); continue; }
-                int w = (int)Math.Min(p.W * unit, game.Width * 0.6f);
-                int x = p.Moved ? (int)(game.Width / 2f + p.X * unit) : (int)(14 * unit);
-                int top = p.Moved ? (int)(p.Y * unit) : y;
-                string look = w + "," + editing + "," + p.Mode;
-                if (p.Stale || !p.Window.Up || look != p.Look) Render(p, w, look);
-                int h = p.Now.Height;
-                if (!p.Moved)
-                {
-                    if (top + h > low && !editing) { p.Window.Drop(); continue; }
-                    y += h + (int)(8 * unit);
-                }
-                // Sempre dentro la finestra del gioco, anche cambiando schermo.
-                x = Math.Max(0, Math.Min(game.Width - w, x));
-                top = Math.Max(0, Math.Min(game.Height - Math.Min(h, game.Height), top));
-                Rectangle place = new Rectangle(game.X + x, game.Y + top, w, h);
-                if (place.Location != p.Now.Location || p.Fresh || !p.Window.Up) p.Window.Put(p.Art, place.X, place.Y, 255);
-                p.Now = place;
-                p.Fresh = false;
+                if (!show) p.Window.Drop();
+                else if (p.Moved) { if (p.Cut > 0) { p.Cut = 0; p.Stale = true; } Place(p, (int)(game.Width / 2f + p.X * unit), (int)(p.Y * unit)); }
+                else rows[p.X == 1 ? 1 : 0].Add(p);
             }
+        // A destra in basso c'e' la minimappa.
+        Column(0, rows[0], (int)(game.Height * 0.86f), tab);
+        Column(1, rows[1], (int)(game.Height * 0.74f), tab);
+    }
+
+    int Wide(Pane p) { return (int)Math.Min(p.W * unit, game.Width * 0.6f); }
+    int Tall(Pane p)
+    {
+        using (Canvas probe = new Canvas(8, 8))
+        using (Graphics g = Ready(probe)) return Draw(g, p, Wide(p), false);
+    }
+
+    // Una fila dall'alto in basso. Se non ci sta tutta si accorcia il riquadro piu'
+    // alto, una riga alla volta dal fondo, invece di farne sparire uno.
+    void Column(int side, List<Pane> row, int low, bool tab)
+    {
+        int top = (int)(game.Height * 0.14f), gap = (int)(8 * unit);
+        string ids = tab + "," + editing + "," + low;
+        bool fresh = false;
+        foreach (Pane p in row) { ids += "," + p.Id + Wide(p); fresh |= p.Stale; }
+        if (fresh || ids != sides[side])
+        {
+            sides[side] = ids;
+            int sum = -gap;
+            int[] was = new int[row.Count];
+            for (int i = 0; i < row.Count; i++)
+            {
+                Pane p = row[i];
+                was[i] = p.Cut;
+                // Sempre in vista, senza Tab, i consigli stanno in breve.
+                p.Cut = p.Id == "consigli" && p.Mode == 2 && !tab && !editing ? p.Spare : 0;
+                p.High = Tall(p);
+                sum += p.High + gap;
+            }
+            while (sum > low - top)
+            {
+                Pane big = null;
+                foreach (Pane p in row) if (p.Cut < p.Spare && (big == null || p.High > big.High)) big = p;
+                if (big == null) break;
+                big.Cut++;
+                sum -= big.High;
+                big.High = Tall(big);
+                sum += big.High;
+            }
+            for (int i = 0; i < row.Count; i++) if (was[i] != row[i].Cut) row[i].Stale = true;
+        }
+        foreach (Pane p in row)
+        {
+            if (top + p.High > low && !editing) { p.Window.Drop(); continue; }
+            Place(p, side == 1 ? game.Width - Wide(p) - (int)(14 * unit) : (int)(14 * unit), top);
+            top += p.Now.Height + gap;
+        }
+    }
+
+    void Place(Pane p, int x, int top)
+    {
+        int w = Wide(p);
+        string look = w + "," + editing + "," + p.Mode;
+        if (p.Stale || !p.Window.Up || look != p.Look) Render(p, w, look);
+        int h = p.Now.Height;
+        // Sempre dentro la finestra del gioco, anche cambiando schermo.
+        x = Math.Max(0, Math.Min(game.Width - w, x));
+        top = Math.Max(0, Math.Min(game.Height - Math.Min(h, game.Height), top));
+        Rectangle place = new Rectangle(game.X + x, game.Y + top, w, h);
+        if (place.Location != p.Now.Location || p.Fresh || !p.Window.Up) p.Window.Put(p.Art, place.X, place.Y, 255);
+        p.Now = place;
+        p.Fresh = false;
     }
 
     // Il tasto Ctrl+Maiusc+H: i riquadri si prendono con il mouse, si allargano
@@ -540,6 +600,7 @@ public class EloOverlay
                 y += Bar;
                 if (p.Blocks.Count == 0) y += Write(g, "Qui, durante la partita.", body, text, pad, y, room, 26 * unit, paint);
             }
+            int left = p.Spare - p.Cut;
             for (int i = 0; i < p.Blocks.Count; i++)
             {
                 Block b = p.Blocks[i];
@@ -547,6 +608,7 @@ public class EloOverlay
                 using (SolidBrush ink = new SolidBrush(Ink(b.Tone))) y += Write(g, b.Title, head, ink, pad, y, room, 30 * unit, paint);
                 foreach (string line in b.Lines)
                 {
+                    if (--left < 0) break;
                     if (line.StartsWith("\x1c", StringComparison.Ordinal)) { if (paint) Graph(g, line.Substring(1), pad, y + 6 * unit, room, 70 * unit); y += 80 * unit; }
                     else y += 3 * unit + Write(g, line, body, text, pad, y + 3 * unit, room, 26 * unit, paint);
                 }
