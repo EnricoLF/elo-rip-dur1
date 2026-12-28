@@ -47,6 +47,16 @@ export async function load(files, keys) {
   return { rows, skipped };
 }
 
+// Da dove vengono le partite, detto a parole: il numero comincia con il server (EUW1_...).
+const PLACE = { NA1: "Nord America", EUW1: "Europa occidentale", EUN1: "Europa orientale", KR: "Corea", BR1: "Brasile", JP1: "Giappone", TR1: "Turchia" };
+export function places(rows) {
+  const n = {};
+  for (const { id } of rows) { const s = id.split("_")[0]; n[s] = (n[s] || 0) + 1; }
+  // Un server con meno di una partita su cento non cambia niente: non si nomina.
+  const all = Object.entries(n).filter(([s, k]) => PLACE[s] && k >= rows.length / 100).sort((a, b) => b[1] - a[1]).map(([s]) => PLACE[s]);
+  return all.length ? `in ${all.length > 1 ? `${all.slice(0, -1).join(", ")} e ${all.at(-1)}` : all[0]}, livello alto` : "";
+}
+
 const pack = (rows) => ({
   X: design(Uint8Array.from(rows.flatMap((r) => r.t))),
   y: Uint8Array.from(rows, (r) => r.y),
@@ -237,7 +247,7 @@ if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const opt = (name, def) => { const i = args.indexOf("--" + name); return i < 0 ? def : args.splice(i, 2)[1]; };
   const out = opt("out", HERE + "js/stats.js");
-  const where = opt("dove", "");
+  const where = opt("dove", null);
   const zed = opt("z", "");
   globalThis.window = {};
   require("../../js/ddragon.js");
@@ -247,6 +257,6 @@ if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
   const found = await study(rows);
   // Stime sulle partite di prova: servono a pesare la draft a partita in corso.
   if (zed) writeFileSync(zed, found.rows.map((r, m) => `${r.id},${found.z[m].toFixed(5)}`).join("\n"));
-  const size = write(build(rows, found, { where }), out);
+  const size = write(build(rows, found, { where: where ?? places(rows) }), out);
   console.log(`${out}: ${Math.round(size / 1024)} KB`);
 }

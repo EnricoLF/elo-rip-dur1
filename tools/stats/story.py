@@ -9,7 +9,7 @@ item.json e' l'elenco oggetti di Data Dragon. Nessun giocatore viene salvato.
 import sys, os, json, multiprocessing as mp, numpy as np, msgspec
 S = msgspec.Struct
 class P(S): teamId: int; championId: int; win: bool; participantId: int; teamPosition: str = ""; gameEndedInEarlySurrender: bool = False
-class I(S): gameVersion: str; gameDuration: int; participants: list[P]
+class I(S): gameVersion: str; gameCreation: int; gameDuration: int; participants: list[P]
 class Me(S): matchId: str
 class M(S): metadata: Me; info: I
 class XY(S, frozen=True): x: int = 0; y: int = 0
@@ -36,7 +36,8 @@ def one(line, wanted):
     if len(seat) != 10: return None
     at = {seat[k].participantId: k for k in range(10)}
     v = i.gameVersion.split(".")
-    head = [int(d.match.metadata.matchId.split("_")[1]), int(v[0]) * 100 + int(v[1]), int(seat[0].win), i.gameDuration]
+    # La data, non il numero della partita: ogni server ha la sua numerazione.
+    head = [i.gameCreation, int(v[0]) * 100 + int(v[1]), int(seat[0].win), i.gameDuration]
     frames, buys, seen = [], [], []
     for f in d.timeline.info.frames:
         for e in f.events:

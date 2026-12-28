@@ -68,7 +68,7 @@ const STEPS = [
   ["archive", "la draft: una riga per partita", () => feed("archive.py", clean("tab"), N)],
   ["train", "pesi della draft, danni e probabilità in partita", async () => {
     await py("tables.py", at("tab"));
-    await node(tool("train.mjs"), at("tab", "partite.csv"), "--z", at("tab", "z.csv"), "--out", join(root, "js", "stats.js"), "--dove", "in Nord America, livello alto");
+    await node(tool("train.mjs"), at("tab", "partite.csv"), "--z", at("tab", "z.csv"), "--out", join(root, "js", "stats.js"));
     await py("tables.py", at("tab"), "--z", at("tab", "z.csv"));
   }],
   ["story", "acquisti, oro e minion minuto per minuto", () => feed("story.py", clean("storia"), N, dd("item"))],

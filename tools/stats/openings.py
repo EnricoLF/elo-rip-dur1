@@ -10,7 +10,7 @@ viene salvato.
 import sys, os, glob, multiprocessing as mp, numpy as np, msgspec
 S = msgspec.Struct
 class P(S): teamId: int; championId: int; win: bool; participantId: int; teamPosition: str = ""; gameEndedInEarlySurrender: bool = False
-class I(S): gameDuration: int; participants: list[P]
+class I(S): gameCreation: int; gameDuration: int; participants: list[P]
 class Me(S): matchId: str
 class M(S): metadata: Me; info: I
 class E(S): type: str; timestamp: int = 0; itemId: int = 0; participantId: int = 0; beforeId: int = 0; victimId: int = 0
@@ -42,7 +42,7 @@ def one(line):
             if e.timestamp > BEFORE or e.participantId not in bag: continue
             if e.type == "ITEM_PURCHASED": bag[e.participantId].append(e.itemId)
             elif e.type == "ITEM_UNDO" and e.beforeId in bag[e.participantId]: bag[e.participantId].remove(e.beforeId)
-    game = int(d.match.metadata.matchId.split("_")[1]); a, b = frames[10].participantFrames, frames[15].participantFrames; out = []
+    game = d.match.info.gameCreation; a, b = frames[10].participantFrames, frames[15].participantFrames; out = []
     for k in range(10):
         p = seat[k]; q = str(p.participantId); items = sorted(bag[p.participantId], reverse=True)[:BAG]
         out.append([game, k, p.championId, int(p.win), a[q].totalGold, a[q].xp, b[q].totalGold, b[q].xp, a[q].minionsKilled + a[q].jungleMinionsKilled, fell[p.participantId], *items, *[0] * (BAG - len(items))])

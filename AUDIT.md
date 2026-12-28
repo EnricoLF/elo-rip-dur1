@@ -22,7 +22,7 @@ L'obiettivo è portarla pronta alla prima prova in una **partita personalizzata*
 ## Come avviarla
 
 - L'app non ha dipendenze npm e non si compila. Serve Node.js 20 o più recente. Solo `bot/` e `coach/`, facoltativi, hanno le loro librerie.
-- `npm test`: test delle regole, senza browser. Dovrebbero essere 166.
+- `npm test`: test delle regole, senza browser. Dovrebbero essere 167.
 - `npm run live -- --no-open`: programma locale su `http://127.0.0.1:4321`. Senza client l'app funziona comunque; **Guarda una partita finta** mostra draft e partita.
 - `tests/fake-client.js` simula client e partita: con `serve` e `watch` di `companion/server.mjs` si prova tutto il percorso.
 - Aprire `index.html` da file deve bastare per tutto, tranne il collegamento al client.

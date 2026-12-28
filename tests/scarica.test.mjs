@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { crawl, door, had, slim } from "../tools/stats/scarica.mjs";
+import { places } from "../tools/stats/train.mjs";
 
 const reply = (status, body, headers = {}) => ({ ok: status === 200, status, headers: { get: (k) => headers[k] ?? null }, json: async () => body });
 
@@ -85,4 +86,11 @@ test("da piu' server insieme il conto e' uno solo", async () => {
   assert.ok(rows.length >= 20 && rows.length <= 21, String(rows.length));
   assert.equal(new Set(rows.map((r) => r.match.metadata.matchId)).size, rows.length);
   assert.ok(["EUW1", "KR"].every((a) => rows.some((r) => r.match.metadata.matchId.startsWith(a))));
+});
+
+test("l'app dice da quali server vengono le partite", () => {
+  const of = (...n) => places(n.flatMap(([s, k]) => Array.from({ length: k }, (_, i) => ({ id: `${s}_${i}` }))));
+  assert.equal(of(["NA1", 200], ["KR", 20], ["EUW1", 30]), "in Nord America, Europa occidentale e Corea, livello alto");
+  assert.equal(of(["NA1", 200], ["KR", 1]), "in Nord America, livello alto");
+  assert.equal(of(["BOH", 5]), "");
 });
