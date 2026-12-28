@@ -52,7 +52,7 @@
   const TEXT = {
     off: "Se condividi lo schermo, l'app legge la minimappa e dice a voce dove si vede. Riot non l'ha approvata e potrebbe punire l'account: decidi tu, e provala prima in una partita personalizzata.",
     wait: "Scegli lo schermo intero dove giochi.",
-    search: "Cerco la minimappa. Il gioco deve essere a schermo intero senza bordi.",
+    search: "Cerco la minimappa. Nelle impostazioni video del gioco scegli Senza bordi.",
     blind: "In quel riquadro non riconosco i vostri campioni. Prova a indicarlo di nuovo.",
     idle: "Pronto: parte da solo quando comincia la partita.",
     rested: "Per cinque minuti non c'è stata una partita, quindi ho smesso di guardare lo schermo.",

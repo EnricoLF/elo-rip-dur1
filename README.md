@@ -73,8 +73,9 @@ Il bottone **Mostra sopra il gioco** apre sette riquadri: i due consigli più im
 
 - **Ctrl+Maiusc+H** in partita sblocca i riquadri: si trascinano, si allargano dall'angolo, e il bottone in alto sceglie Spento, Con Tab o Sempre. Lo stesso si fa dalla pagina, in **Riquadri, avvisi, voce e clip**.
 - Seguono la finestra del gioco su qualsiasi schermo.
-- Solo Windows, con l'app aperta da `Avvia.bat`, la pagina aperta e il gioco **a schermo intero senza bordi**.
-- I bottoni ci sono anche prima di giocare, in **Dal vivo, dal client di LoL**. **Prova il riquadro** lo fa comparire per quattro secondi sullo schermo, senza partita: se lì si vede e in gioco no, quasi sempre il gioco è a schermo intero e lo copre. L'app lo legge nel file delle impostazioni del gioco (`Config\game.cfg`, senza modificarlo) e lo scrive accanto al bottone. Dopo che hai premuto Tab in partita, lì c'è scritto anche com'è andata.
+- Solo Windows, con l'app aperta da `Avvia.bat`, la pagina aperta e, nelle impostazioni video del gioco, **Senza bordi** (il gioco riempie comunque lo schermo).
+- **Con Schermo intero può funzionare, ma non è garantito.** Di norma Windows fa girare lo schermo intero come una finestra senza bordi e [lascia che altre finestre ci stiano sopra](https://devblogs.microsoft.com/directx/demystifying-full-screen-optimizations/): i riquadri provano a restare davanti. Per capire se sul tuo PC è così, in partita premi Win+G: se la barra di Windows compare sopra il gioco, è un buon segno. Se nelle proprietà di `League of Legends.exe`, scheda Compatibilità, sono disattivate le ottimizzazioni a schermo intero, il gioco copre tutto: l'app lo legge e lo scrive accanto al bottone. Nessuna prova ancora sul gioco vero.
+- I bottoni ci sono anche prima di giocare, in **Dal vivo, dal client di LoL**. **Prova il riquadro** lo fa comparire per quattro secondi sullo schermo, senza partita: se lì si vede e in gioco no, quasi sempre il gioco è a Schermo intero e lo copre. L'app lo legge nel file delle impostazioni del gioco (`Config\game.cfg`, senza modificarlo) e lo scrive accanto al bottone. Dopo che hai premuto Tab in partita, lì c'è scritto anche com'è andata.
 - Se premi Tab e non si vede niente, la pagina e la finestra nera dicono perché: gioco a schermo intero, un'altra finestra davanti, niente da mostrare, oppure Tab che non arriva perché il gioco è aperto come amministratore.
 - I clic passano attraverso, tranne mentre sposti i riquadri, e il gioco non perde mai il fuoco. Con Alt+Tab, o fuori dalla partita, non compare niente.
 - L'oro è una stima dal prezzo degli oggetti sul tabellone, perché il gioco dice alle app solo l'oro in tasca di chi gioca.
@@ -170,7 +171,7 @@ Spenta all'inizio di ogni sessione. Nel riquadro **Il loro jungler** si preme **
 
 Ogni avviso si spegne da solo nelle impostazioni. Segnalano quello che si vede già sullo schermo, senza dire cosa fare. Gli anelli si vedono con **Mostra sopra il gioco** acceso.
 
-- Servono Chrome o Edge su PC, l'app aperta da `Avvia.bat` e il gioco **a schermo intero senza bordi**.
+- Servono Chrome o Edge su PC, l'app aperta da `Avvia.bat` e il gioco su **Senza bordi**.
 - La minimappa si trova da sola, se sta in basso a destra. Se l'hai spostata, o se non ci riesce, **Indica dov'è la minimappa** la fa segnare a mano.
 - **Cerca** cambia il campione da seguire. Per provarla basta anche un solo bot, in personalizzata o nello strumento di allenamento.
 - Se lo stesso campione è in tutte e due le squadre, conta solo l'icona con l'anello chiaramente rosso. Nel dubbio l'app tace.

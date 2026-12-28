@@ -66,6 +66,7 @@ public class EloOverlay
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out RECT r);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr w, int how);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr w, uint which);
     [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr w, int what);
     [DllImport("user32.dll")] static extern int SetWindowLongW(IntPtr w, int what, int value);
     [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
@@ -147,8 +148,17 @@ public class EloOverlay
             SelectObject(memory, old);
             DeleteDC(memory);
             ReleaseDC(IntPtr.Zero, screen);
-            if (!shown) SetWindowPos(Handle, TOPMOST, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040);
+            if (!shown) Lift();
             shown = true;
+        }
+        void Lift() { SetWindowPos(Handle, TOPMOST, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040); }
+        // Se quella finestra e' finita sopra questa, si torna sopra. Dice se e' servito.
+        public bool Over(IntPtr other)
+        {
+            if (!shown) return false;
+            IntPtr w = Handle;
+            for (int i = 0; i < 200 && (w = GetWindow(w, 3)) != IntPtr.Zero; i++) if (w == other) { Lift(); return true; }
+            return false;
         }
         public void Drop()
         {
@@ -202,7 +212,7 @@ public class EloOverlay
     int[] seen;                             // x, y, lato nello schermo condiviso, e la sua misura
     List<Pulse> pulses = new List<Pulse>();
     bool frame;
-    int alarm = -1, glowing, heatForce;
+    int alarm = -1, glowing, heatForce, wait, lifts;
     string heat = "";
     bool glow;
     Canvas red;
@@ -267,6 +277,22 @@ public class EloOverlay
         if (on && !trial && tab && labels.Length > 0) { if (!board.Up || boardStale) Board(); } else board.Drop();
         Minimap(on && !trial);
         if (!editing) help.Drop();
+        Stay(on && !trial ? top : IntPtr.Zero);
+    }
+
+    // A schermo intero anche il gioco sta sempre in primo piano, e quando ci torna
+    // finisce sopra i riquadri. Con le ottimizzazioni di Windows per lo schermo intero
+    // basta rimettersi davanti; senza, il gioco copre tutto comunque. Se insiste lui,
+    // dopo un po' si smette: due finestre che si scavalcano di continuo sfarfallano.
+    void Stay(IntPtr w)
+    {
+        if (w == IntPtr.Zero) { wait = lifts = 0; return; }
+        if (++wait < 8 || lifts >= 20) return;
+        wait = 0;
+        bool under = false;
+        foreach (Pane p in order) under |= p.Window.Over(w);
+        foreach (Glass g in new Glass[] { edge, map, board, help }) under |= g.Over(w);
+        lifts = under ? lifts + 1 : 0;
     }
 
     // Se il gioco ha cambiato posto o misura si ridisegna tutto.

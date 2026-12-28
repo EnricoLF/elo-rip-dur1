@@ -9,7 +9,7 @@
  * bottone (client.mjs). Se glielo si chiede, apre i riquadri sopra il gioco
  * (overlay.mjs). Da qui non esce niente verso internet.
  */
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import http from "node:http";
 import { dirname, extname, join, normalize, sep } from "node:path";
@@ -43,7 +43,7 @@ export function parseLockfile(text) {
 
 /*
  * Il gioco scrive le sue impostazioni in Config/game.cfg, accanto al lockfile.
- * WindowMode=0 e' lo schermo intero, che copre il riquadro. Si legge e basta.
+ * WindowMode=0 e' lo schermo intero, che puo' coprire i riquadri. Si legge e basta.
  */
 export async function fullScreen(lockfiles) {
   for (const file of lockfiles) {
@@ -51,7 +51,21 @@ export async function fullScreen(lockfiles) {
   }
   return false;
 }
-const FULL = "Nelle impostazioni del gioco risulta Schermo intero, che copre il riquadro. In partita premi Esc, poi Video, e scegli Senza bordi.";
+const FULL = "Nelle impostazioni del gioco risulta Schermo intero. Se in partita i riquadri non compaiono, premi Esc, poi Video, e scegli Senza bordi.";
+
+/*
+ * Di norma Windows fa girare lo schermo intero come una finestra senza bordi, e le
+ * altre finestre possono starci sopra. Nelle proprieta' di un programma si puo'
+ * spegnere: allora il gioco copre tutto. Si legge dal registro, senza cambiarlo.
+ */
+const query = (key) => new Promise((done) => execFile("reg", ["query", key], { windowsHide: true, timeout: 3000 }, (e, out) => done(e ? "" : String(out))));
+export async function alone({ platform = process.platform, read = query } = {}) {
+  if (platform !== "win32") return false;
+  const where = "\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers";
+  const found = await Promise.all(["HKCU", "HKLM"].map((root) => read(root + where)));
+  return found.some((out) => /\\League of Legends\.exe\s+REG_SZ\s.*\bDISABLEDXMAXIMIZEDWINDOWEDMODE\b/i.test(out));
+}
+const ALONE = "Il gioco è su Schermo intero e in Windows, per League of Legends.exe, sono disattivate le ottimizzazioni a schermo intero: così copre i riquadri. Tasto destro sul file nella cartella Game, Proprietà, Compatibilità: togli quella spunta e riavvia il gioco. Oppure in partita premi Esc, poi Video, e scegli Senza bordi.";
 
 /* ---------- alla pagina arriva solo quello che le serve ---------- */
 
@@ -170,7 +184,7 @@ async function posted(req, max = 24000) {
 
 const LINE = (v, max) => String(v ?? "").replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, max);
 
-export function serve({ port, tries = 10, over = overlay(), full = async () => false, client = desk(async () => null) }) {
+export function serve({ port, tries = 10, over = overlay(), full = async () => false, solo = async () => false, client = desk(async () => null) }) {
   const pages = new Set();
   const event = (name, data) => { for (const p of pages) p.write(`event: ${name}\ndata: ${data}\n\n`); };
   /*
@@ -184,7 +198,11 @@ export function serve({ port, tries = 10, over = overlay(), full = async () => f
   // Quello che si fa sopra il gioco: il tasto del coach, un riquadro spostato.
   over.deed = (text) => event("riquadro", text);
   // Quello che si e' visto premendo Tab vale piu' di quello che dicono le impostazioni.
-  const glass = async () => JSON.stringify({ can: over.can, state: over.state, seen: over.seen, why: over.why || (over.can && !over.seen && await full() ? FULL : ""), keys: KEYS });
+  const glass = async () => {
+    const whole = over.can && await full();
+    const why = whole && await solo() ? ALONE : over.why || (whole && !over.seen ? FULL : "");
+    return JSON.stringify({ can: over.can, state: over.state, seen: over.seen, why, keys: KEYS });
+  };
 
   // Cosa si puo' mandare, e che cosa torna indietro.
   const POST = {
@@ -295,7 +313,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : ""; };
   const log = (text) => console.log(`${new Date().toLocaleTimeString("it-IT")}  ${text}`);
   const lockfiles = await lockfilePaths({ lol: arg("--lol") || process.env.LOL_PATH || "" });
-  const page = await serve({ port: +arg("--porta") || 4321, over: overlay({ log }), full: () => fullScreen(lockfiles), client: desk(() => signIn(lockfiles)) });
+  const page = await serve({ port: +arg("--porta") || 4321, over: overlay({ log }), full: () => fullScreen(lockfiles), solo: alone, client: desk(() => signIn(lockfiles)) });
   console.log(`\n  Elo Rip Dur1 è aperto su ${page.url}\n  Lascia questa finestra aperta mentre giocate. Per chiudere: Ctrl+C.\n`);
   log("Aspetto il client di League of Legends.");
   watch({ lockfiles, log, onChange: page.push });

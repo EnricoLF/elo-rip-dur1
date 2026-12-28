@@ -75,7 +75,7 @@ export function encodeSetup(c) {
 // Quello che si vede premendo "Prova il riquadro".
 const SAMPLE = [{ tone: "first", title: "Il riquadro funziona", lines: ["In partita i riquadri compaiono da questa parte.", "Questo sparisce da solo tra pochi secondi."] }];
 const WHY = {
-  schermo: "Ho visto Tab, ma il gioco è a schermo intero e copre il riquadro. Nelle impostazioni video del gioco scegli Senza bordi.",
+  schermo: "Ho visto Tab e ho aperto i riquadri, ma il gioco è a schermo intero e può averli coperti. Se non li hai visti, nelle sue impostazioni video scegli Senza bordi.",
   altro: "Ho visto Tab, ma davanti non c'era la finestra della partita.",
   vuoto: "Ho visto Tab, ma non ho consigli da mostrare. Tieni questa pagina aperta, davanti alle altre schede della sua finestra.",
   tasto: "Il gioco è davanti da tre minuti e Tab non mi arriva. Se lo hai premuto, di solito vuol dire che il gioco è aperto come amministratore.",

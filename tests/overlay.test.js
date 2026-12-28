@@ -125,12 +125,12 @@ const call = (url, { method = "GET", headers = {}, body } = {}) => new Promise((
 });
 const until = async (check) => { for (let i = 0; i < 100; i++) { if (check()) return; await new Promise((r) => setTimeout(r, 20)); } assert.fail("tempo scaduto"); };
 // Al posto di PowerShell: un processo finto, che si puo' far morire.
-function stage(serve, overlay, full) {
+function stage(serve, overlay, full, solo) {
   const born = [];
   const log = [];
   const launch = (port) => { const p = Object.assign(new EventEmitter(), { port, stdout: Object.assign(new EventEmitter(), { setEncoding() { return this; } }), killed: false, kill() { this.killed = true; this.emit("exit"); } }); born.push(p); return p; };
   const over = overlay({ can: true, launch, log: (t) => log.push(t) });
-  return serve({ port: 4420, over, full }).then((page) => {
+  return serve({ port: 4420, over, full, solo }).then((page) => {
     const origin = page.url.slice(0, -1);
     const post = (body, headers = {}) => call(page.url + "overlay", { method: "POST", headers: { origin, "content-type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
     // La finestra: legge le righe man mano che arrivano.
@@ -308,6 +308,31 @@ test("lo schermo intero si legge dalle impostazioni del gioco, prima di giocare"
   } finally { s?.page.close(); fs.rmSync(lol, { recursive: true, force: true }); }
 });
 
+test("si vede se Windows non puo' mettere niente sopra lo schermo intero", async () => {
+  const { serve, overlay, alone } = await load();
+  const asked = [];
+  const says = (text) => ({ platform: "win32", read: async (key) => { asked.push(key); return key.startsWith("HKCU") ? text : ""; } });
+  const line = (file, value) => `\r\nHKEY_CURRENT_USER\\...\\Layers\r\n    D:\\Riot Games\\League of Legends\\Game\\${file}    REG_SZ    ${value}\r\n\r\n`;
+  assert.equal(await alone(says(line("League of Legends.exe", "~ HIGHDPIAWARE DISABLEDXMAXIMIZEDWINDOWEDMODE"))), true);
+  assert.deepEqual(asked.map((k) => k.slice(0, 4)), ["HKCU", "HKLM"]);
+  assert.equal(await alone(says(line("League of Legends.exe", "~ RUNASADMIN"))), false);
+  assert.equal(await alone(says(line("Altro.exe", "~ DISABLEDXMAXIMIZEDWINDOWEDMODE") + line("League of Legends.exe", "~ HIGHDPIAWARE"))), false);
+  assert.equal(await alone(says("")), false);
+  assert.equal(await alone({ platform: "linux", read: async () => assert.fail("fuori da Windows non si chiede") }), false);
+
+  // La pagina lo dice solo se il gioco e' davvero a schermo intero.
+  let [whole, solo] = [true, true];
+  const s = await stage(serve, overlay, async () => whole, async () => solo);
+  const why = async () => JSON.parse((await call(s.page.url + "overlay")).body).why;
+  try {
+    assert.match(await why(), /ottimizzazioni a schermo intero.*Senza bordi/);
+    solo = false;
+    assert.match(await why(), /^Nelle impostazioni.*Schermo intero/);
+    [whole, solo] = [false, true];
+    assert.equal(await why(), "");
+  } finally { s.page.close(); }
+});
+
 test("il riquadro si prova senza partita, e poi torna quello di prima", async (t) => {
   const { serve, overlay } = await load();
   const s = await stage(serve, overlay);
@@ -358,6 +383,6 @@ test("i file per Windows sono in ASCII e non toccano il gioco", () => {
   for (const f of ["Overlay.cs", "overlay.ps1"]) assert.doesNotMatch(fs.readFileSync(path.join(dir, f), "utf8"), /[^\x00-\x7f]/, f);
   const used = [...fs.readFileSync(path.join(dir, "Overlay.cs"), "utf8").matchAll(/static extern \S+ (\w+)\(/g)].map((m) => m[1]).sort();
   // Finestre proprie, disegno, e lo stato dei tasti: niente processi, memoria o clic finti.
-  assert.deepEqual(used, ["CreateCompatibleDC", "CreateDIBSection", "DeleteDC", "DeleteObject", "GetAsyncKeyState", "GetClassNameW", "GetDC", "GetDesktopWindow", "GetForegroundWindow", "GetWindowLongW", "GetWindowRect", "GetWindowTextW",
+  assert.deepEqual(used, ["CreateCompatibleDC", "CreateDIBSection", "DeleteDC", "DeleteObject", "GetAsyncKeyState", "GetClassNameW", "GetDC", "GetDesktopWindow", "GetForegroundWindow", "GetWindow", "GetWindowLongW", "GetWindowRect", "GetWindowTextW",
     "ReleaseDC", "SHQueryUserNotificationState", "SelectObject", "SetThreadDpiAwarenessContext", "SetWindowLongW", "SetWindowPos", "ShowWindow", "UpdateLayeredWindow"]);
 });

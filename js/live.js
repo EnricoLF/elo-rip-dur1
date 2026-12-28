@@ -437,7 +437,7 @@
   let shown = "";
   const NOTE = {
     opening: "Apro il riquadro.",
-    on: "In partita tieni premuto Tab: compaiono i riquadri e, sul tabellone, l'oro speso in oggetti da ognuno. Con Ctrl+Maiusc+H li sposti. Il gioco deve essere a schermo intero senza bordi.",
+    on: "In partita tieni premuto Tab: compaiono i riquadri e, sul tabellone, l'oro speso in oggetti da ognuno. Con Ctrl+Maiusc+H li sposti. Nelle impostazioni video del gioco scegli Senza bordi: a Schermo intero può coprirli.",
     error: "Windows non ha aperto il riquadro. Il motivo è scritto nella finestra nera di Avvia.bat. Puoi riprovare con il bottone.",
   };
   const RISK = " Riot non ha approvato quest'app: il rischio per l'account è di chi gioca.";
